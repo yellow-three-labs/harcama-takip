@@ -91,10 +91,10 @@ export default function YeniIslemEkrani() {
 
   const amountMinor = safeParse(amountText);
   const splitAmounts = rows.map((row) => safeParse(row.amount));
-  const splitsValid = !splitEnabled || splitAmounts.every((value) => value != null && value > 0);
-  const splitSum = splitsValid
-    ? splitAmounts.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-    : 0;
+  // Boş/geçersiz satır kalanı sıfırlamasın; yalnızca geçerli tutarlar sayılsın.
+  const validSplitAmounts = splitAmounts.filter((value): value is number => value != null && value > 0);
+  const splitsValid = !splitEnabled || validSplitAmounts.length === splitAmounts.length;
+  const splitSum = validSplitAmounts.reduce<number>((sum, value) => sum + value, 0);
   const remaining = (amountMinor ?? 0) - splitSum;
 
   const count = Number(installmentCount);
@@ -353,6 +353,7 @@ export default function YeniIslemEkrani() {
           <Text style={[styles.remaining, remaining === 0 ? styles.ok : styles.bad]}>
             Kalan: {formatTRY(remaining)}
           </Text>
+          {!splitsValid ? <Text style={styles.warning}>Tüm alt kalemlere tutar girin</Text> : null}
         </View>
       ) : null}
 
@@ -431,6 +432,7 @@ const styles = StyleSheet.create({
   splitRow: { padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
   splitTitle: { fontWeight: '600' },
   remaining: { fontSize: 15, fontWeight: '700' },
+  warning: { fontSize: 12, color: '#b91c1c' },
   ok: { color: '#15803d' },
   bad: { color: '#b91c1c' },
   preview: { gap: 2 },
