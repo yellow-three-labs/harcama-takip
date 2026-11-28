@@ -37,6 +37,8 @@ describe('monthlyTotals', () => {
 
   it('geçersiz ay anahtarını veya tarihi reddeder', () => {
     expect(() => monthlyTotals([], ' Kasım 2026')).toThrow(/YYYY-MM/);
-    expect(() => monthlyTotals([november({ date: 'gecersiz' })], '2026-11')).toThrow(/tarih/);
+    expect(() =>
+      monthlyTotals([november({ type: 'income', amountMinor: 1000, date: 'gecersiz' })], '2026-11'),
+    ).toThrow(/tarih/);
   });
 });

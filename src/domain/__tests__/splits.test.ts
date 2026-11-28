@@ -12,7 +12,7 @@ describe('validateSplits', () => {
 
   it('eşit değilse farkı ve tutarları içeren açıklayıcı hata verir', () => {
     expect(() =>
-      validateSplits(100000, [{ amountMinor: 90000 }, { amountMinor: 0 }]),
+      validateSplits(100000, [{ amountMinor: 80000 }, { amountMinor: 10000 }]),
     ).toThrow(/₺1\.000,00.*₺900,00/s);
   });
 
