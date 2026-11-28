@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -416,5 +416,80 @@ export async function softDeleteTransaction(
       .update(transactions)
       .set({ deletedAt: today })
       .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+  });
+}
+
+/**
+ * Tek işlemi Silinenler'den geri alır. Ters kayıtlar negatif tutarlarıyla ayırt
+ * edilir; silme zaman damgasıyla tombstonelanınca plan eski hâline döner.
+ */
+export async function restoreTransaction(
+  db: AppDatabase,
+  id: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    const [transaction] = await db.select().from(transactions).where(eq(transactions.id, id));
+    if (!transaction) throw new Error('İşlem bulunamadı');
+    if (!transaction.deletedAt) throw new Error('İşlem silinmiş değil');
+
+    const [account] = await db
+      .select({ id: accounts.id, deletedAt: accounts.deletedAt })
+      .from(accounts)
+      .where(eq(accounts.id, transaction.accountId));
+    if (!account || account.deletedAt) throw new Error('Önce hesabı geri alın.');
+
+    await db
+      .update(transactions)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(eq(transactions.id, id));
+
+    if (transaction.installmentPlanId) {
+      await db
+        .update(installmentItems)
+        // Silme zamanı, ters kaydın hangi silmeye ait olduğunu da gösterir.
+        .set({ deletedAt: new Date(transaction.deletedAt) })
+        .where(
+          and(
+            eq(installmentItems.planId, transaction.installmentPlanId),
+            isNull(installmentItems.deletedAt),
+            lt(installmentItems.amountMinor, 0),
+          ),
+        );
+    }
+  });
+}
+
+/** Dahili: çağıran SQLite transaction'ı açar; birden fazla işlem için kullanılır. */
+export async function purgeTransactionRows(
+  db: AppDatabase,
+  ids: readonly string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+
+  const planIds = (
+    await db
+      .select({ planId: transactions.installmentPlanId })
+      .from(transactions)
+      .where(inArray(transactions.id, [...ids]))
+  )
+    .map((row) => row.planId)
+    .filter((planId): planId is string => planId != null);
+
+  if (planIds.length > 0) {
+    await db.delete(installmentItems).where(inArray(installmentItems.planId, planIds));
+    await db.delete(installmentPlans).where(inArray(installmentPlans.id, planIds));
+  }
+  await db.delete(transactionSplits).where(inArray(transactionSplits.transactionId, [...ids]));
+  await db.delete(transactions).where(inArray(transactions.id, [...ids]));
+}
+
+/** Zaten yumuşak silinmiş tek işlemi split ve taksit kayıtlarıyla birlikte siler. */
+export async function purgeTransaction(db: AppDatabase, id: string): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    const [transaction] = await db.select().from(transactions).where(eq(transactions.id, id));
+    if (!transaction) throw new Error('İşlem bulunamadı');
+    if (!transaction.deletedAt) throw new Error('Yalnız silinmiş işlem kalıcı olarak silinebilir');
+    await purgeTransactionRows(db, [id]);
   });
 }

@@ -1,9 +1,16 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { AppDatabase } from '../client';
-import { accounts, type Account } from '../schema';
+import {
+  accounts,
+  installmentItems,
+  installmentPlans,
+  transactions,
+  type Account,
+} from '../schema';
 import { newId } from '../uuid';
+import { purgeTransactionRows } from './transactions';
 
 export const accountInputSchema = z
   .object({
@@ -43,6 +50,13 @@ export async function createAccount(db: AppDatabase, input: AccountInput): Promi
   return account;
 }
 
+export async function softDeleteAccount(db: AppDatabase, id: string): Promise<void> {
+  await db
+    .update(accounts)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)));
+}
+
 export async function listAccounts(db: AppDatabase): Promise<Account[]> {
   return db
     .select()
@@ -67,9 +81,117 @@ export async function unarchiveAccount(db: AppDatabase, id: string): Promise<voi
     .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)));
 }
 
-export async function softDeleteAccount(db: AppDatabase, id: string): Promise<void> {
-  await db
-    .update(accounts)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)));
+/**
+ * Hesabı ve kaynak/hedef olarak bağlı tüm işlemleri aynı zaman damgasıyla
+ * Silinenler'e taşır. Split ve taksit kayıtlarına dokunulmaz; işlem silindiği
+ * için zaten hesaplara girmezler.
+ */
+export async function trashAccount(
+  db: AppDatabase,
+  id: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    const [account] = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)));
+    if (!account) throw new Error('Hesap bulunamadı veya zaten Silinenlerʼde');
+
+    await db
+      .update(accounts)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(accounts.id, id));
+    await db
+      .update(transactions)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(
+        and(
+          isNull(transactions.deletedAt),
+          or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)),
+        ),
+      );
+  });
+}
+
+/** Yalnız hesapla aynı damgada silinen işlemler geri gelir; tekil silmeler korunur. */
+export async function restoreAccount(db: AppDatabase, id: string): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    const [account] = await db.select().from(accounts).where(eq(accounts.id, id));
+    if (!account) throw new Error('Hesap bulunamadı');
+    if (!account.deletedAt) throw new Error('Hesap silinmiş değil');
+
+    const now = new Date();
+    await db
+      .update(accounts)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(eq(accounts.id, id));
+    await db
+      .update(transactions)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(
+        and(
+          eq(transactions.deletedAt, new Date(account.deletedAt)),
+          or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)),
+        ),
+      );
+  });
+}
+
+/** Dahili: çağıran SQLite transaction'ı açar; purgeAll aynı transaction'ı kullanır. */
+async function purgeAccountRows(db: AppDatabase, id: string): Promise<void> {
+  const related = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(or(eq(transactions.accountId, id), eq(transactions.toAccountId, id)));
+  await purgeTransactionRows(
+    db,
+    related.map((row) => row.id),
+  );
+
+  // updateTransaction'dan kalan, işleme bağlı olmayan planlar da hesaba aittir.
+  const planIds = (
+    await db.select({ id: installmentPlans.id }).from(installmentPlans).where(eq(installmentPlans.accountId, id))
+  ).map((row) => row.id);
+  if (planIds.length > 0) {
+    await db.delete(installmentItems).where(inArray(installmentItems.planId, planIds));
+    await db.delete(installmentPlans).where(inArray(installmentPlans.id, planIds));
+  }
+  await db.delete(accounts).where(eq(accounts.id, id));
+}
+
+/** Zaten yumuşak silinmiş hesabı ve bağlı kayıtlarını fiziksel olarak siler. */
+export async function purgeAccount(db: AppDatabase, id: string): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    const [account] = await db.select().from(accounts).where(eq(accounts.id, id));
+    if (!account) throw new Error('Hesap bulunamadı');
+    if (!account.deletedAt) throw new Error('Yalnız silinmiş hesap kalıcı olarak silinebilir');
+    await purgeAccountRows(db, id);
+  });
+}
+
+/** Silinenler'deki hesap ve işlemlerin tamamını tek transaction'da temizler. */
+export async function purgeAll(db: AppDatabase): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    const deletedAccounts = (
+      await db.select({ id: accounts.id }).from(accounts).where(isNotNull(accounts.deletedAt))
+    ).map((row) => row.id);
+    const deletedTransactions = (
+      await db.select({ id: transactions.id }).from(transactions).where(isNotNull(transactions.deletedAt))
+    ).map((row) => row.id);
+
+    for (const id of deletedAccounts) {
+      await purgeAccountRows(db, id);
+    }
+    if (deletedTransactions.length > 0) {
+      const remaining = await db
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(inArray(transactions.id, deletedTransactions));
+      await purgeTransactionRows(
+        db,
+        remaining.map((row) => row.id),
+      );
+    }
+  });
 }
