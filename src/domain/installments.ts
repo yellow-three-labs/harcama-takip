@@ -26,6 +26,41 @@ export interface InstallmentReversal {
   statementDate: Date;
 }
 
+export interface InstallmentDisplay {
+  /** Kalemlerin çoğunluğunda görünen tutar (kuruş artığı ilk taksitede olabilir). */
+  amountMinor: number;
+  /** İptal ters kayıtları hariç kalan taksit sayısı. */
+  count: number;
+  hasInterest: boolean;
+}
+
+/**
+ * İşlem listesindeki "1.000,00 × 6" satırı için veri hazırlar. Kuruş artığı
+ * yalnız ilk taksite eklendiğinden ortalama yerine çoğunluk tutarı gösterilir.
+ */
+export function installmentDisplay(
+  items: readonly { amountMinor: number; interestMinor?: number | null }[],
+  plan: { count: number; interestMinor?: number | null },
+): InstallmentDisplay | null {
+  const active = items.filter((item) => item.amountMinor > 0);
+  if (active.length === 0) return null;
+
+  const frequencies = new Map<number, number>();
+  for (const item of active) {
+    frequencies.set(item.amountMinor, (frequencies.get(item.amountMinor) ?? 0) + 1);
+  }
+  const [amountMinor] = [...frequencies.entries()].sort(
+    (left, right) => right[1] - left[1] || left[0] - right[0],
+  )[0];
+
+  return {
+    amountMinor,
+    count: active.length,
+    hasInterest:
+      (plan.interestMinor ?? 0) > 0 || active.some((item) => (item.interestMinor ?? 0) > 0),
+  };
+}
+
 function toPurchaseDate(input: Date | string): Date {
   const date = typeof input === 'string' ? parseISO(input) : input instanceof Date ? input : new Date(NaN);
   if (!(date instanceof Date) || !isValid(date)) {

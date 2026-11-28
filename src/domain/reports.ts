@@ -19,6 +19,29 @@ export interface SplitEntry {
   deletedAt?: Date | string | null;
 }
 
+/** Taksitli işlemin planına bağlı, raporlarda kullanılan kesim kalemi. */
+export interface InstallmentReportItem {
+  planId: string;
+  amountMinor: number;
+  interestMinor?: number | null;
+  statementDate: Date | string;
+  deletedAt?: Date | string | null;
+}
+
+/** Rapor işlemi: kategori ve plan eşlemesi çalışma zamanında gelir. */
+export type ReportTransaction = LedgerEntry & {
+  id?: string | null;
+  categoryId?: string | null;
+  installmentPlanId?: string | null;
+};
+
+export type ExpandedReportEntry = ReportTransaction & {
+  date: Date;
+  categoryId: string | null;
+  /** Taksit kalemi alt kalem (split) kategorilerini kullanmaz. */
+  fromInstallment: boolean;
+};
+
 export interface CategoryTotal {
   /** Kategorisiz giderler null altında toplanır. */
   categoryId: string | null;
@@ -33,9 +56,6 @@ export interface MonthTotal {
   incomeMinor: number;
   expenseMinor: number;
 }
-
-/** İşlem kayıtları çalışma zamanında id ve kategori de taşır. */
-type CategorizedEntry = LedgerEntry & { id?: string | null; categoryId?: string | null };
 
 function assertMonthKey(month: string): void {
   if (typeof month !== 'string' || !MONTH_KEY_PATTERN.test(month)) {
@@ -55,17 +75,73 @@ function normalizeCategoryId(categoryId: string | null | undefined): string | nu
   return typeof categoryId === 'string' && categoryId.trim() !== '' ? categoryId : null;
 }
 
+function normalizePlanId(planId: string | null | undefined): string | null {
+  return typeof planId === 'string' && planId.trim() !== '' ? planId : null;
+}
+
+/**
+ * Taksit planına bağlı işlemi kendi tarihiyle değil, planın silinmemiş kesim
+ * kalemleriyle rapor satırlarına dönüştürür. Ters kayıtlar (negatif kalemler)
+ * aynı ayın giderini düşürür; silinmiş işlemin kalemleri hiç oluşmaz.
+ * Bakiye ve kart ekstresi bu genişletmeyi kullanmaz.
+ */
+export function expandInstallments(
+  transactions: readonly ReportTransaction[],
+  installmentItems: readonly InstallmentReportItem[] = [],
+): ExpandedReportEntry[] {
+  const itemsByPlan = new Map<string, InstallmentReportItem[]>();
+  for (const item of installmentItems) {
+    if (item.deletedAt) continue;
+    const planId = normalizePlanId(item.planId);
+    if (!planId) continue;
+    const items = itemsByPlan.get(planId) ?? [];
+    items.push(item);
+    itemsByPlan.set(planId, items);
+  }
+
+  const rows: ExpandedReportEntry[] = [];
+  for (const transaction of transactions) {
+    if (transaction.deletedAt) continue;
+
+    const planId = normalizePlanId(transaction.installmentPlanId);
+    if (!planId) {
+      rows.push({
+        ...transaction,
+        date: toTransactionDate(transaction.date),
+        categoryId: normalizeCategoryId(transaction.categoryId),
+        fromInstallment: false,
+      });
+      continue;
+    }
+
+    for (const item of itemsByPlan.get(planId) ?? []) {
+      rows.push({
+        ...transaction,
+        date: toTransactionDate(item.statementDate),
+        amountMinor: sumMinor([item.amountMinor, item.interestMinor ?? 0]),
+        categoryId: normalizeCategoryId(transaction.categoryId),
+        fromInstallment: true,
+      });
+    }
+  }
+  return rows;
+}
+
 /** Aylık gelir/gider toplamı; transferler ve silinmiş işlemler hariç. */
-export function monthlyTotals(transactions: readonly LedgerEntry[], month: string): MonthlyTotals {
+export function monthlyTotals(
+  transactions: readonly ReportTransaction[],
+  month: string,
+  installmentItems: readonly InstallmentReportItem[] = [],
+): MonthlyTotals {
   assertMonthKey(month);
 
   const incomes: number[] = [];
   const expenses: number[] = [];
 
-  for (const transaction of transactions) {
-    if (transaction.type === 'transfer' || transaction.deletedAt) continue;
+  for (const transaction of expandInstallments(transactions, installmentItems)) {
+    if (transaction.type === 'transfer') continue;
 
-    const date = toTransactionDate(transaction.date);
+    const date = transaction.date;
     if (format(date, 'yyyy-MM') !== month) continue;
 
     if (transaction.type === 'income') incomes.push(transaction.amountMinor);
@@ -80,9 +156,10 @@ export function monthlyTotals(transactions: readonly LedgerEntry[], month: strin
  * kategorileri sayılır; ana kategori yok sayılır.
  */
 export function categoryBreakdown(
-  transactions: readonly LedgerEntry[],
+  transactions: readonly ReportTransaction[],
   splits: readonly SplitEntry[],
   month: string,
+  installmentItems: readonly InstallmentReportItem[] = [],
 ): CategoryTotal[] {
   assertMonthKey(month);
 
@@ -100,17 +177,18 @@ export function categoryBreakdown(
     totals.set(key, sumMinor([totals.get(key) ?? 0, amountMinor]));
   };
 
-  for (const rawTransaction of transactions) {
-    const transaction = rawTransaction as CategorizedEntry;
-    if (transaction.type !== 'expense' || transaction.deletedAt) continue;
-    if (format(toTransactionDate(transaction.date), 'yyyy-MM') !== month) continue;
+  for (const transaction of expandInstallments(transactions, installmentItems)) {
+    if (transaction.type !== 'expense') continue;
+    if (format(transaction.date, 'yyyy-MM') !== month) continue;
 
     const items =
-      typeof transaction.id === 'string' ? activeSplits.get(transaction.id) : undefined;
+      !transaction.fromInstallment && typeof transaction.id === 'string'
+        ? activeSplits.get(transaction.id)
+        : undefined;
     if (items && items.length > 0) {
       for (const split of items) add(split.categoryId ?? null, split.amountMinor);
     } else {
-      add(transaction.categoryId ?? null, transaction.amountMinor);
+      add(transaction.categoryId, transaction.amountMinor);
     }
   }
 
@@ -128,9 +206,10 @@ export function categoryBreakdown(
 
 /** Bitiş ayı dahil geriye doğru count ayın gelir/gider toplamı (eskiden yeniye). */
 export function lastMonthsTotals(
-  transactions: readonly LedgerEntry[],
+  transactions: readonly ReportTransaction[],
   endMonth: string,
   count: number,
+  installmentItems: readonly InstallmentReportItem[] = [],
 ): MonthTotal[] {
   assertMonthKey(endMonth);
   if (!Number.isSafeInteger(count) || count < 1) {
@@ -151,10 +230,10 @@ export function lastMonthsTotals(
   const buckets = new Map<string, { incomes: number[]; expenses: number[] }>();
   for (const month of months) buckets.set(month, { incomes: [], expenses: [] });
 
-  for (const transaction of transactions) {
-    if (transaction.type === 'transfer' || transaction.deletedAt) continue;
+  for (const transaction of expandInstallments(transactions, installmentItems)) {
+    if (transaction.type === 'transfer') continue;
 
-    const month = format(toTransactionDate(transaction.date), 'yyyy-MM');
+    const month = format(transaction.date, 'yyyy-MM');
     const bucket = buckets.get(month);
     if (!bucket) continue;
 
