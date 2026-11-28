@@ -1,0 +1,75 @@
+# Harcama Takip — proje talimatları
+
+Türkiye odaklı, sunucusuz (local-first) gelir-gider takip uygulaması. Şu an **prototip**: yalnız Android, yalnız TRY, sunucu yok.
+Plan: [docs/PROTOTIP_PLANI.md](docs/PROTOTIP_PLANI.md). Uzun vadeli ürün/pazar/vergi araştırması: [docs/arastirma/](docs/arastirma/).
+
+## Yığın
+
+- Expo SDK 58 (development build, Expo Go DEĞİL), React Native 0.88, TypeScript strict, expo-router.
+- expo-sqlite + **SQLCipher** (`app.json` config plugin `useSQLCipher: true`). Anahtar 32 bayt, `expo-secure-store`'da. `src/db/client.ts`: açılıştan sonra ilk SQL `PRAGMA key`, ardından `PRAGMA cipher_version` kontrolü (yoksa bilerek hata), `enableChangeListener: true` (yoksa `useLiveQuery` güncellenmez).
+- Drizzle ORM + drizzle-kit; migration'lar `drizzle/`, runtime'da `useMigrations`.
+- Zod, date-fns (tr), react-native-gifted-charts, expo-local-authentication, expo-file-system/sharing/document-picker, `@react-native-community/datetimepicker`.
+- Test: jest-expo. Repository testleri `src/db/repositories/testing/inMemoryDb.ts` ile gerçek (Node) SQLite üzerinde.
+
+## Dizin
+
+- `src/domain/` — saf TS, React/DB'siz iş mantığı (para, taksit, kart dönemi, bakiye, raporlar, borçlar). **Önce test (TDD).**
+- `src/db/` — şema, client, repository'ler, seed.
+- `src/features/`, `src/components/`, `src/lib/` — ekran parçaları, ortak bileşenler, yardımcılar.
+- `app/` — expo-router ekranları. Sekmeler: Özet, İşlemler, Hesaplar, Raporlar, Borçlar.
+
+## Değişmez kurallar (finansal doğruluk)
+
+1. Para her yerde **integer kuruş** (`*_minor`); float yok. Giriş `parseTRY`, gösterim `formatTRY` / giriş alanı için `formatTRYInput` (simgesiz).
+2. İşlem türleri: `income`, `expense`, `transfer`. Transfer gelir/gider raporlarına girmez.
+3. Bakiye saklanmaz, işlemlerden türetilir (`computeBalance`).
+4. Bölünmüş işlem: alt kalemler toplamı = ana tutar (uygulama + DB trigger).
+5. Taksit: tutar kartın limitini tamamen düşürür; kalemler kesim tarihlerine yayılır; **kuruş artığının tamamı ilk taksite**; vade farkı ayrı alan; kesim günü ayda yoksa ayın son günü; kesim günü **hesaptan** okunur.
+6. **Raporlarda taksitli alışveriş taksit taksit sayılır** (kullanıcı kararı): her kalem `statementDate` ayına yazılır (tutar + vade farkı), ana işlem kendi tarihiyle sayılmaz. Listede "₺6.000,00" + "1.000,00 × 6". Kart bakiyesi/limit ise borcun tamamını gösterir.
+7. Silme yumuşak (`deleted_at`). Silinenler ekranından geri alma veya **kalıcı silme** (yalnız yumuşak silinmiş kayda). Hesap silinince işlemleri aynı `deleted_at` ile gider, birlikte geri gelir. Arşiv ayrı bir eylemdir (hesap raporlarda sayılmaya devam eder).
+8. Borçlar: kişi = `accounts.type = 'person'`; bakiye **pozitif = bana borçlu**, negatif = ben borçluyum. Hareketler `transfer` (+ `debt_kind`). Kişi hesapları normal hesap listesinde/seçicilerinde görünmez.
+9. Android'de RN `Button` kullanma (Türkçe "İ"yi bozuyor) → `src/components/AppButton.tsx`. Kalıcı `<DateTimePicker>` render etme → `DateTimePickerAndroid.open`. Hatalar `toUserMessage` ile Türkçe gösterilir; ham kod/JSON ekrana çıkmaz.
+
+## Komutlar
+
+```bash
+npm ci                      # npm 11 bazı install script'lerini (esbuild, @parcel/watcher) bloklar; drizzle-kit hata verirse: npm install-scripts approve esbuild
+npx tsc --noEmit
+npx jest                    # 24 suite / 272 test (2026-11-28)
+npx expo-doctor
+npx expo export --platform android
+npx drizzle-kit generate    # şema değişince migration üret
+```
+
+## Telefonda deneme (release APK, Metro gerekmez)
+
+```bash
+npx expo prebuild -p android --no-install     # android/ ignore'da, yeniden üretilebilir
+cd android && ./gradlew assembleRelease --no-daemon -q   # ilk derleme ~15 dk, sonra ~8 dk
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell monkey -p com.abdurrahman.harcamatakip -c android.intent.category.LAUNCHER 1
+bash scripts/ui.sh          # ekrandaki metinler + dokunma koordinatları (uiautomator)
+```
+
+- Cihaz: Xiaomi (HyperOS), seri `WCZXDY6H9XE6GUNN`, USB. Kurulum için Geliştirici seçenekleri → **"USB üzerinden yükle"** açık olmalı (yoksa `INSTALL_FAILED_USER_RESTRICTED`). Bağlantı kopunca USB modunu "Dosya aktarımı"na almak gerekebiliyor.
+- Telefon kilitlenebilir; **ekran kilidi ve uygulamanın parmak izi istemi kullanıcıya aittir** — kullanıcıdan iste, atlatmaya çalışma. Uzun denemede uygulamanın Ayarlar → Biyometrik kilit'i geçici kapatılabilir; bitince geri aç.
+- Telefondaki veriler kullanıcının deneme verileri ("asd", "Bonus", "Ahmet"); kullanıcıya sormadan silme. Yedekten geri yükleme tüm veriyi siler — kullanıcı onayı olmadan cihazda çalıştırma.
+- `adb shell input text` boşluk için `%s` ister; zsh'de `set --` ile kelime bölme çalışmaz.
+
+## Çalışma yöntemi (kullanıcı tercihi)
+
+- Kodu **opencode** (ücretsiz `opencode/big-pickle`) yazar, Claude brief hazırlar, diff'i okur, testleri kendisi çalıştırır, cihazda doğrular. Ayrıntı ve tuzaklar: `~/.machine-rules/OPENCODE-MODELS.md`.
+- Brief'ler kökte `.opencode-brief-*.md`, çıktılar `opencode-*.log` (ikisi de `.git/info/exclude`'da). Komut:
+  `timeout 3000 ~/.opencode/bin/opencode run -m opencode/big-pickle --auto --title "<başlık>" "$(cat .opencode-brief-X.md)" > opencode-X.log 2>&1` (arka planda; aynı dosyalarda iki opencode aynı anda çalışmaz).
+- opencode her seferinde "testler geçti" der ama cihazda hata çıkıyor (görsel/etkileşim, Android API'leri). Brief'e dosya + neden + istenen davranışı yaz; `--no-verify` yasak, push/PR yok, `android/`'a dokunma kurallarını her brief'e koy.
+- Git: `main`'e doğrudan commit yok (hook zorlar), Conventional Commits + "neden", **merge kullanıcı onayıyla**. Remote yok.
+
+## Durum (2026-11-28)
+
+- Dal `feature/prototype-screens` (altında `feature/prototype-foundation`), `main`'e birleştirilmedi.
+- Bitti ve cihazda doğrulandı: hesaplar (nakit/banka/kredi kartı), gelir/gider/transfer, bölünmüş işlem, taksit + kart dönemi/limit, işlem düzenleme/silme, arşiv + Silinenler + kalıcı silme, borçlar, raporlar (pasta + 6 ay), JSON yedek/CSV, biyometrik kilit.
+- **Sıradaki (kullanıcı Pazartesi'ye bıraktı):**
+  1. Altın/dolar hesapları (çoklu para birimi; `currency` alanı var; işlem anı kuru sabitlenir; TL↔döviz transferinde iki tutar; kur önce elle).
+  2. Özet'e toplam bakiye / net varlık satırı.
+  3. Yedekten geri yüklemenin cihaz testi (kullanıcıyla birlikte).
+- Bilinen küçük konu: taksitli işlem silinince ödenmiş taksitler de raporlardan düşer, kart borcunda kalır.
