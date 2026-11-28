@@ -83,7 +83,7 @@ export default function RootLayout() {
       <View style={styles.center}>
         <Text style={styles.title}>Uygulama kilitli</Text>
         {gate.error ? <Text style={styles.message}>{gate.error}</Text> : null}
-        <AppButton title="Kilidi aç" primary onPress={() => void gate.authenticate()} />
+        <AppButton title="Kilidi aç" primary onPress={() => void gate.retry()} />
       </View>
     );
   }
