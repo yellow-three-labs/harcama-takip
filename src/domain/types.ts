@@ -13,7 +13,7 @@ export interface BalanceEntry {
 /** Raporlar için kullanılan işlem alanları. */
 export interface LedgerEntry extends BalanceEntry {
   date: Date | string;
-  deletedAt?: string | null;
+  deletedAt?: Date | string | null;
 }
 
 export interface SplitInput {

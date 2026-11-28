@@ -1,13 +1,107 @@
+import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native';
 
-export default function RootLayout() {
+import migrations from '@/drizzle/migrations';
+import { getDatabase, type AppDatabase } from '@/src/db/client';
+import { seedCategories } from '@/src/db/seed';
+import { DatabaseContext } from '@/src/features/bootstrap/DatabaseContext';
+import { useBiometricGate } from '@/src/features/bootstrap/useBiometricGate';
+
+function Mesaj({ children }: { children: React.ReactNode }) {
   return (
-    <>
+    <View style={styles.center}>
+      <Text style={styles.message}>{children}</Text>
+    </View>
+  );
+}
+
+function HazirUygulama({ db }: { db: AppDatabase }) {
+  const { success, error: migrationError } = useMigrations(db, migrations);
+  const [seedError, setSeedError] = useState<Error | null>(null);
+  const [seeded, setSeeded] = useState(false);
+
+  useEffect(() => {
+    if (!success) return;
+    void seedCategories(db)
+      .then(() => setSeeded(true))
+      .catch((cause: unknown) => setSeedError(cause instanceof Error ? cause : new Error(String(cause))));
+  }, [db, success]);
+
+  if (migrationError) return <Mesaj>Migration hatası: {migrationError.message}</Mesaj>;
+  if (seedError) return <Mesaj>Varsayılan kategoriler yüklenemedi: {seedError.message}</Mesaj>;
+  if (!success || !seeded) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text style={styles.message}>Veritabanı hazırlanıyor…</Text>
+      </View>
+    );
+  }
+
+  return (
+    <DatabaseContext.Provider value={db}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       </Stack>
       <StatusBar style="dark" />
-    </>
+    </DatabaseContext.Provider>
   );
 }
+
+export default function RootLayout() {
+  const gate = useBiometricGate();
+  const [db, setDb] = useState<AppDatabase | null>(null);
+  const [dbError, setDbError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (gate.status !== 'unlocked') return;
+    void getDatabase()
+      .then(setDb)
+      .catch((cause: unknown) => setDbError(cause instanceof Error ? cause : new Error(String(cause))));
+  }, [gate.status]);
+
+  if (gate.status === 'checking' || (gate.status === 'unlocked' && !db && !dbError)) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text style={styles.message}>Harcama Takip açılıyor…</Text>
+      </View>
+    );
+  }
+
+  if (gate.status === 'locked') {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Uygulama kilitli</Text>
+        {gate.error ? <Text style={styles.message}>{gate.error}</Text> : null}
+        <Button title="Kilidi aç" onPress={() => void gate.authenticate()} />
+      </View>
+    );
+  }
+
+  if (dbError) return <Mesaj>Veritabanı açılamadı: {dbError.message}</Mesaj>;
+  return <HazirUygulama db={db!} />;
+}
+
+const styles = StyleSheet.create({
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    padding: 24,
+    backgroundColor: '#ffffff',
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '600',
+  },
+  message: {
+    fontSize: 15,
+    textAlign: 'center',
+    color: '#4b5563',
+  },
+});
