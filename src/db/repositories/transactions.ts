@@ -178,6 +178,152 @@ export async function createTransaction(
   return created;
 }
 
+/**
+ * Mevcut işlemi tek SQLite transaction'ında günceller. Alt kalemler ve taksit
+ * planı tombstone ile değiştirilir; geçmiş kayıtlar fiziksel olarak silinmez.
+ */
+export async function updateTransaction(
+  db: AppDatabase,
+  id: string,
+  input: TransactionInput,
+  now: Date = new Date(),
+): Promise<Transaction> {
+  // Doğrulama transaction dışında: geçersiz girdi hiçbir kaydı değiştirmez.
+  const values = transactionInputSchema.parse(input);
+
+  await db.$client.withTransactionAsync(async () => {
+    const [current] = await db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+    if (!current) {
+      throw new Error('İşlem bulunamadı');
+    }
+
+    const date = values.date ?? current.date;
+    // Kesim günü yine hesaptan okunur; taksit korunsa bile kart kuralı doğrulanır.
+    const statementDay = values.installment
+      ? await getInstallmentStatementDay(db, values.accountId)
+      : null;
+
+    // Trigger yalnızca aktif alt kalemleri toplar; yenilerini eklemeden önce sil.
+    await db
+      .update(transactionSplits)
+      .set({ deletedAt: now })
+      .where(and(eq(transactionSplits.transactionId, id), isNull(transactionSplits.deletedAt)));
+
+    await db
+      .update(transactions)
+      .set({
+        type: values.type,
+        accountId: values.accountId,
+        toAccountId: values.toAccountId ?? null,
+        amountMinor: values.amountMinor,
+        // Transferlerde kategori taşınmaz.
+        categoryId: values.type === 'transfer' ? null : (values.categoryId ?? null),
+        date,
+        note: values.note ?? null,
+        updatedAt: now,
+      })
+      .where(eq(transactions.id, id));
+
+    if (values.type !== 'transfer' && values.splits?.length) {
+      validateSplits(
+        values.amountMinor,
+        values.splits.map((split) => ({ amountMinor: split.amountMinor })),
+      );
+      await db.insert(transactionSplits).values(
+        values.splits.map((split) => ({
+          id: newId(),
+          transactionId: id,
+          categoryId: split.categoryId ?? null,
+          amountMinor: split.amountMinor,
+          note: split.note ?? null,
+        })),
+      );
+      assertSplitTotal(db.$client, id);
+    }
+
+    const oldPlanId = current.installmentPlanId;
+    const [oldPlan] = oldPlanId
+      ? await db
+          .select()
+          .from(installmentPlans)
+          .where(and(eq(installmentPlans.id, oldPlanId), isNull(installmentPlans.deletedAt)))
+      : [];
+
+    const dateChanged = new Date(current.date).getTime() !== new Date(date).getTime();
+    const keepPlan =
+      values.installment != null &&
+      oldPlan != null &&
+      !dateChanged &&
+      current.accountId === values.accountId &&
+      current.amountMinor === values.amountMinor &&
+      oldPlan.accountId === values.accountId &&
+      oldPlan.totalMinor === values.amountMinor &&
+      oldPlan.count === values.installment.count &&
+      oldPlan.interestMinor === values.installment.interestMinor;
+
+    if (keepPlan) return;
+
+    if (oldPlanId) {
+      await db
+        .update(installmentItems)
+        .set({ deletedAt: now })
+        .where(
+          and(eq(installmentItems.planId, oldPlanId), isNull(installmentItems.deletedAt)),
+        );
+      if (oldPlan) {
+        await db
+          .update(installmentPlans)
+          .set({ deletedAt: now })
+          .where(eq(installmentPlans.id, oldPlanId));
+      }
+    }
+
+    if (values.installment && statementDay != null) {
+      const schedule: InstallmentItem[] = buildInstallmentSchedule({
+        totalMinor: values.amountMinor,
+        count: values.installment.count,
+        interestMinor: values.installment.interestMinor,
+        statementDay,
+        purchaseDate: date,
+      });
+      const planId = newId();
+      await db.insert(installmentPlans).values({
+        id: planId,
+        accountId: values.accountId,
+        totalMinor: values.amountMinor,
+        count: values.installment.count,
+        interestMinor: values.installment.interestMinor,
+        firstStatementDate: schedule[0].statementDate,
+      });
+      await db.insert(installmentItems).values(
+        schedule.map((item) => ({
+          id: newId(),
+          planId,
+          seq: item.seq,
+          amountMinor: item.amountMinor,
+          interestMinor: item.interestMinor,
+          statementDate: item.statementDate,
+        })),
+      );
+      await db
+        .update(transactions)
+        .set({ installmentPlanId: planId, updatedAt: now })
+        .where(eq(transactions.id, id));
+    } else if (oldPlanId) {
+      await db
+        .update(transactions)
+        .set({ installmentPlanId: null, updatedAt: now })
+        .where(eq(transactions.id, id));
+    }
+  });
+
+  const [updated] = await db.select().from(transactions).where(eq(transactions.id, id));
+  return updated;
+}
+
 export async function listTransactions(
   db: AppDatabase,
   accountId?: string,
