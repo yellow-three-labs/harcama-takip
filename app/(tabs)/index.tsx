@@ -6,7 +6,6 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Button,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,6 +20,8 @@ import type { BalanceEntry, LedgerEntry } from '@/src/domain/types';
 import { accounts, transactions } from '@/src/db/schema';
 import { createAccount } from '@/src/db/repositories/accounts';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import AppButton from '@/src/components/AppButton';
+import { toUserMessage } from '@/src/lib/errors';
 
 const TYPE_LABELS = {
   cash: 'Nakit',
@@ -61,7 +62,7 @@ export default function OzetEkrani() {
       setName('');
       setOpening('0');
     } catch (cause) {
-      Alert.alert('Hesap eklenemedi', cause instanceof Error ? cause.message : String(cause));
+      Alert.alert('Hesap eklenemedi', toUserMessage(cause));
     } finally {
       setSaving(false);
     }
@@ -107,10 +108,10 @@ export default function OzetEkrani() {
       />
       <View style={styles.typeRow}>
         {(Object.keys(TYPE_LABELS) as AccountType[]).map((option) => (
-          <Button
+          <AppButton
             key={option}
             title={TYPE_LABELS[option]}
-            color={type === option ? '#2563eb' : '#9ca3af'}
+            selected={type === option}
             onPress={() => setType(option)}
           />
         ))}
@@ -125,7 +126,11 @@ export default function OzetEkrani() {
       {saving ? (
         <ActivityIndicator />
       ) : (
-        <Button title="Hesap ekle" onPress={() => void handleAddAccount()} />
+        <AppButton
+          title="Hesap ekle"
+          primary
+          onPress={() => void handleAddAccount()}
+        />
       )}
     </ScrollView>
   );
