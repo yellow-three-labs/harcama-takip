@@ -67,10 +67,10 @@ describe('transactionTitle', () => {
     ]);
     const people = new Set(['ahmet']);
     const cases: Array<[DebtMoveKind, string]> = [
-      ['payment_made', 'Ahmetʼe ödeme yapıldı'],
-      ['lend', 'Ahmetʼe borç verildi'],
-      ['payment_received', 'Ahmetʼten ödeme alındı'],
-      ['borrow', 'Ahmetʼten borç alındı'],
+      ['payment_made', "Ahmet'e ödeme yapıldı"],
+      ['lend', "Ahmet'e borç verildi"],
+      ['payment_received', "Ahmet'ten ödeme alındı"],
+      ['borrow', "Ahmet'ten borç alındı"],
     ];
 
     for (const [kind, expected] of cases) {

@@ -1,9 +1,12 @@
 import type { Transaction } from '@/src/db/schema';
+import type { DebtMoveKind } from '@/src/domain/debts';
 
 export type TransactionTitleRow = Pick<
   Transaction,
   'id' | 'type' | 'accountId' | 'toAccountId' | 'categoryId'
->;
+> & {
+  debtKind?: DebtMoveKind | null;
+};
 
 type SplitCategorySource = {
   transactionId: string;
@@ -37,18 +40,38 @@ export function buildSplitCategoryNames(
   return byTransaction;
 }
 
-/** İşlemler ve Silinenler listelerindeki satır başlığının tek kaynağı. */
+const DEBT_TITLE: Readonly<Record<DebtMoveKind, (name: string) => string>> = {
+  lend: (name) => `${name}'e borç verildi`,
+  payment_made: (name) => `${name}'e ödeme yapıldı`,
+  borrow: (name) => `${name}'ten borç alındı`,
+  payment_received: (name) => `${name}'ten ödeme alındı`,
+};
+
+/**
+ * İşlemler, Silinenler ve borç geçmişindeki satır başlığının tek kaynağı.
+ * Kişi hesabına yazılmış borç hareketleri "Ahmet'e borç verildi" gibi okunur.
+ */
 export function transactionTitle(
   transaction: TransactionTitleRow,
   accountNames: ReadonlyMap<string, string>,
   categoryNames: ReadonlyMap<string, string>,
   splitCategories: ReadonlyMap<string, readonly string[]>,
+  personIds: ReadonlySet<string> = new Set(),
 ): string {
   if (transaction.type === 'transfer') {
     const source = accountNames.get(transaction.accountId) ?? 'Bilinmeyen hesap';
     const target = transaction.toAccountId
       ? (accountNames.get(transaction.toAccountId) ?? '?')
       : '?';
+    const person =
+      transaction.toAccountId && personIds.has(transaction.toAccountId)
+        ? target
+        : personIds.has(transaction.accountId)
+          ? source
+          : null;
+    if (person && transaction.debtKind) {
+      return DEBT_TITLE[transaction.debtKind](person);
+    }
     return `${source} → ${target}`;
   }
   if (transaction.categoryId) {
