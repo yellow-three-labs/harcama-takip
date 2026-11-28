@@ -10,6 +10,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import AppButton from '@/src/components/AppButton';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
 import MonthPicker from '@/src/features/common/MonthPicker';
+import { selectableAccountsQuery } from '@/src/db/repositories/accounts';
 import {
   accounts as accountsTable,
   categories as categoriesTable,
@@ -39,7 +40,8 @@ export default function IslemlerEkrani() {
     db.select().from(transactionsTable).where(isNull(transactionsTable.deletedAt)),
     [db],
   );
-  const { data: accountRows } = useLiveQuery(
+  const { data: accountRows } = useLiveQuery(selectableAccountsQuery(db), [db]);
+  const { data: allAccountRows } = useLiveQuery(
     db.select().from(accountsTable).where(isNull(accountsTable.deletedAt)),
     [db],
   );
@@ -61,8 +63,12 @@ export default function IslemlerEkrani() {
   );
 
   const accountName = useMemo(
-    () => new Map((accountRows ?? []).map((account) => [account.id, account.name])),
-    [accountRows],
+    () => new Map((allAccountRows ?? []).map((account) => [account.id, account.name])),
+    [allAccountRows],
+  );
+  const personIds = useMemo(
+    () => new Set((allAccountRows ?? []).filter((account) => account.type === 'person').map((account) => account.id)),
+    [allAccountRows],
   );
   const categoryName = useMemo(
     () => new Map((categoryRows ?? []).map((category) => [category.id, category.name])),
@@ -155,6 +161,7 @@ export default function IslemlerEkrani() {
                 accountName,
                 categoryName,
                 splitCategories,
+                personIds,
               );
 
               return (

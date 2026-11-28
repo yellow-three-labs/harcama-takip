@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { and, eq, isNull } from 'drizzle-orm';
+import { isNull } from 'drizzle-orm';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useNavigation, useRouter } from 'expo-router';
@@ -15,8 +15,10 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
-import { accounts, installmentItems, transactions } from '@/src/db/schema';
+import { activeMoneyAccountsQuery, peopleQuery } from '@/src/db/repositories/accounts';
+import { installmentItems, transactions } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
+import { summarizeDebts } from '@/src/domain/debts';
 import { formatTRY } from '@/src/domain/money';
 import { monthlyTotals } from '@/src/domain/reports';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
@@ -48,13 +50,8 @@ export default function OzetEkrani() {
     });
   }, [navigation, router]);
 
-  const { data: accountRows } = useLiveQuery(
-    db
-      .select()
-      .from(accounts)
-      .where(and(isNull(accounts.deletedAt), eq(accounts.archived, false))),
-    [db],
-  );
+  const { data: accountRows } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
+  const { data: peopleRows } = useLiveQuery(peopleQuery(db), [db]);
   const { data: transactionRows } = useLiveQuery(
     db.select().from(transactions).where(isNull(transactions.deletedAt)),
     [db],
@@ -67,6 +64,7 @@ export default function OzetEkrani() {
   const entries = transactionRows ?? [];
   const activeAccounts = accountRows ?? [];
   const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
+  const debts = summarizeDebts(peopleRows ?? [], entries);
   const statements = useCardStatements(activeAccounts);
 
   return (
@@ -86,6 +84,17 @@ export default function OzetEkrani() {
         </View>
 
         <AppButton title="İşlem ekle" primary onPress={() => router.push('/transaction/new')} />
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Borçlar"
+          onPress={() => router.push('/debts')}
+          style={({ pressed }) => [styles.debtCard, pressed && styles.pressed]}>
+          <Text style={styles.debtTitle}>Borçlar</Text>
+          <Text>
+            Alacaklarım {formatTRY(debts.receivableMinor)} · Borçlarım {formatTRY(debts.payableMinor)}
+          </Text>
+        </Pressable>
 
         <Text style={styles.heading}>Hesaplar</Text>
         {activeAccounts.map((account) => {
@@ -135,6 +144,8 @@ const styles = StyleSheet.create({
   summaryValue: { fontSize: 17, fontWeight: '600' },
   income: { color: '#15803d' },
   expense: { color: '#b91c1c' },
+  debtCard: { padding: 14, borderRadius: 10, backgroundColor: '#eff6ff', gap: 4 },
+  debtTitle: { fontSize: 15, fontWeight: '700', color: '#1d4ed8' },
   account: {
     flexDirection: 'row',
     flexWrap: 'wrap',

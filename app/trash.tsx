@@ -60,6 +60,10 @@ export default function SilinenlerEkrani() {
     () => new Map((allAccounts ?? []).map((account) => [account.id, account.name])),
     [allAccounts],
   );
+  const personIds = useMemo(
+    () => new Set((allAccounts ?? []).filter((account) => account.type === 'person').map((account) => account.id)),
+    [allAccounts],
+  );
   const categoryNames = useMemo(
     () => new Map((allCategories ?? []).map((category) => [category.id, category.name])),
     [allCategories],
@@ -148,6 +152,7 @@ export default function SilinenlerEkrani() {
                         accountNames,
                         categoryNames,
                         splitCategories,
+                        personIds,
                       )}
                     </Text>
                     <Text style={styles.detail}>

@@ -41,6 +41,24 @@ export type DebtMoveKind = 'lend' | 'borrow' | 'payment_received' | 'payment_mad
 
 export type DebtDirection = 'to_person' | 'from_person';
 
+export const debtMoveKinds: readonly DebtMoveKind[] = [
+  'lend',
+  'borrow',
+  'payment_received',
+  'payment_made',
+];
+
+export const debtMoveLabels: Readonly<Record<DebtMoveKind, string>> = {
+  lend: 'Borç ver',
+  borrow: 'Borç al',
+  payment_received: 'Ödeme al',
+  payment_made: 'Ödeme yap',
+};
+
+export function isDebtMoveKind(value: unknown): value is DebtMoveKind {
+  return typeof value === 'string' && debtMoveKinds.some((kind) => kind === value);
+}
+
 export const debtMoveDirection: Readonly<Record<DebtMoveKind, DebtDirection>> = {
   lend: 'to_person',
   payment_made: 'to_person',

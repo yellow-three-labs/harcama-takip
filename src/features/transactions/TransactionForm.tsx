@@ -22,8 +22,9 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { peopleQuery, selectableAccountsQuery } from '@/src/db/repositories/accounts';
 import type { TransactionInput } from '@/src/db/repositories/transactions';
-import { accounts, categories as categoriesTable } from '@/src/db/schema';
+import { categories as categoriesTable } from '@/src/db/schema';
 import { buildInstallmentSchedule } from '@/src/domain/installments';
 import { formatTRY, formatTRYInput, parseTRY } from '@/src/domain/money';
 import { validateSplits } from '@/src/domain/splits';
@@ -106,16 +107,21 @@ export default function TransactionForm({
   );
   const [saving, setSaving] = useState(false);
 
-  const { data: accountRows } = useLiveQuery(
-    db.select().from(accounts).where(isNull(accounts.deletedAt)),
-    [db],
-  );
+  const { data: accountRows } = useLiveQuery(selectableAccountsQuery(db), [db]);
+  // Yalnız düzenlenen borç hareketinin kişi hesabı seçiciye eklenir; yeni
+  // işlem formunda kişi hesapları hiç görünmez.
+  const { data: personRows } = useLiveQuery(peopleQuery(db), [db]);
   const { data: categoryRows } = useLiveQuery(
     db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
     [db],
   );
 
-  const accountList = accountRows ?? [];
+  const accountList = [
+    ...(accountRows ?? []),
+    ...(personRows ?? []).filter(
+      (person) => person.id === initial?.accountId || person.id === initial?.toAccountId,
+    ),
+  ];
   const effectiveAccountId = accountId ?? accountList[0]?.id ?? null;
   const selectedAccount = accountList.find((account) => account.id === effectiveAccountId) ?? null;
   const cardAccount =

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { and, eq, isNull } from 'drizzle-orm';
+import { isNull } from 'drizzle-orm';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useRouter } from 'expo-router';
@@ -19,14 +19,13 @@ import {
 import AppButton from '@/src/components/AppButton';
 import {
   accountInputSchema,
+  activeMoneyAccountsQuery,
   archiveAccount,
+  archivedAccountsQuery,
   createAccount,
   unarchiveAccount,
 } from '@/src/db/repositories/accounts';
-import {
-  accounts as accountsTable,
-  transactions as transactionsTable,
-} from '@/src/db/schema';
+import { transactions as transactionsTable } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { formatTRY, parseTRY } from '@/src/domain/money';
 import { confirmDeleteAccount } from '@/src/features/accounts/confirmDeleteAccount';
@@ -42,7 +41,10 @@ const TYPE_LABELS = {
   person: 'Kişi',
 } as const;
 
-type AccountType = keyof typeof TYPE_LABELS;
+type AccountType = Exclude<keyof typeof TYPE_LABELS, 'person'>;
+
+/** Kişiler yalnız Borçlar ekranından eklenir. */
+const ACCOUNT_FORM_TYPES: AccountType[] = ['cash', 'bank', 'credit_card'];
 
 export default function HesaplarEkrani() {
   const db = useDatabase();
@@ -57,20 +59,8 @@ export default function HesaplarEkrani() {
   const [saving, setSaving] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
-  const { data: accountRows } = useLiveQuery(
-    db
-      .select()
-      .from(accountsTable)
-      .where(and(isNull(accountsTable.deletedAt), eq(accountsTable.archived, false))),
-    [db],
-  );
-  const { data: archivedRows } = useLiveQuery(
-    db
-      .select()
-      .from(accountsTable)
-      .where(and(isNull(accountsTable.deletedAt), eq(accountsTable.archived, true))),
-    [db],
-  );
+  const { data: accountRows } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
+  const { data: archivedRows } = useLiveQuery(archivedAccountsQuery(db), [db]);
   const { data: transactionRows } = useLiveQuery(
     db.select().from(transactionsTable).where(isNull(transactionsTable.deletedAt)),
     [db],
@@ -235,7 +225,7 @@ export default function HesaplarEkrani() {
       <Text style={styles.heading}>Hesap ekle</Text>
       <TextInput style={styles.input} placeholder="Hesap adı" value={name} onChangeText={setName} />
       <View style={styles.row}>
-        {(Object.keys(TYPE_LABELS) as AccountType[]).map((option) => (
+        {ACCOUNT_FORM_TYPES.map((option) => (
           <AppButton
             key={option}
             title={TYPE_LABELS[option]}
