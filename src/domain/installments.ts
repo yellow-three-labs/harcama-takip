@@ -1,0 +1,113 @@
+import { getDaysInMonth, isValid, parseISO, setDate } from 'date-fns';
+
+import { assertMinor, sumMinor } from './money';
+
+export interface InstallmentInput {
+  totalMinor: number;
+  count: number;
+  purchaseDate: Date | string;
+  /** 1-31 arası kesim günü; ayda yoksa ayın son günü kullanılır. */
+  statementDay: number;
+  /** Vade farkı ana tutara eklenmez, ayrı alan olarak dağıtılır. */
+  interestMinor?: number;
+}
+
+export interface InstallmentItem {
+  seq: number;
+  amountMinor: number;
+  interestMinor: number;
+  statementDate: Date;
+}
+
+export interface InstallmentReversal {
+  seq: number;
+  amountMinor: number;
+  interestMinor: number;
+  statementDate: Date;
+}
+
+function toPurchaseDate(input: Date | string): Date {
+  const date = typeof input === 'string' ? parseISO(input) : input instanceof Date ? input : new Date(NaN);
+  if (!(date instanceof Date) || !isValid(date)) {
+    throw new TypeError('Geçersiz alışveriş tarihi');
+  }
+  return date;
+}
+
+function statementDate(year: number, monthIndex: number, day: number): Date {
+  const firstOfMonth = new Date(year, monthIndex, 1);
+  return setDate(firstOfMonth, Math.min(day, getDaysInMonth(firstOfMonth)));
+}
+
+/** Bölünmeyen kuruş artığı ilk taksitlere eklenir; toplam korunur. */
+function splitEvenly(totalMinor: number, count: number): number[] {
+  assertMinor(totalMinor);
+  const total = BigInt(totalMinor);
+  const pieces = BigInt(count);
+  const quotient = total / pieces;
+  const remainder = total % pieces;
+
+  return Array.from({ length: count }, (_, index) =>
+    Number(quotient) + (BigInt(index) < remainder ? 1 : 0),
+  );
+}
+
+export function buildInstallmentSchedule(input: InstallmentInput): InstallmentItem[] {
+  const { totalMinor, count, statementDay, interestMinor = 0 } = input;
+
+  if (!Number.isSafeInteger(count) || count < 1) {
+    throw new TypeError(`Taksit sayısı pozitif bir tamsayı olmalıdır: ${count}`);
+  }
+  assertMinor(totalMinor, 'Taksitli tutar');
+  if (totalMinor <= 0) {
+    throw new TypeError('Taksitli tutar pozitif olmalıdır');
+  }
+  assertMinor(interestMinor, 'Vade farkı');
+  if (interestMinor < 0) {
+    throw new TypeError('Vade farkı negatif olamaz');
+  }
+  if (!Number.isSafeInteger(statementDay) || statementDay < 1 || statementDay > 31) {
+    throw new TypeError(`Kesim günü 1-31 arasında olmalıdır: ${statementDay}`);
+  }
+
+  const purchaseDate = toPurchaseDate(input.purchaseDate);
+  const firstMonth = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth(), 1);
+  if (purchaseDate.getDate() > statementDay) {
+    firstMonth.setMonth(firstMonth.getMonth() + 1);
+  }
+
+  const principals = splitEvenly(totalMinor, count);
+  const interests = splitEvenly(interestMinor, count);
+  sumMinor(principals);
+  sumMinor(interests);
+
+  return principals.map((amountMinor, index) => ({
+    seq: index + 1,
+    amountMinor,
+    interestMinor: interests[index],
+    statementDate: statementDate(
+      firstMonth.getFullYear(),
+      firstMonth.getMonth() + index,
+      statementDay,
+    ),
+  }));
+}
+
+/** İptal: ödenmemiş taksitler ters kayıtla kapanır, geçmiş değiştirilmez. */
+export function cancelInstallmentPlan(
+  schedule: readonly InstallmentItem[],
+  paidCount: number,
+): InstallmentReversal[] {
+  if (!Number.isSafeInteger(paidCount) || paidCount < 0) {
+    throw new TypeError(`Ödenen taksit sayısı negatif olmayan tamsayı olmalıdır: ${paidCount}`);
+  }
+
+  return schedule
+    .filter((item) => item.seq > paidCount)
+    .map((item) => ({
+      seq: item.seq,
+      amountMinor: -item.amountMinor,
+      interestMinor: -item.interestMinor,
+      statementDate: new Date(item.statementDate.getTime()),
+    }));
+}

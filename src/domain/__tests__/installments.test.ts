@@ -118,6 +118,11 @@ describe('buildInstallmentSchedule — plan 6. bölüm senaryoları', () => {
   ])('geçersiz girdiyi reddeder: %o', (input) => {
     expect(() => buildInstallmentSchedule(input as InstallmentInput)).toThrow();
   });
+
+  it('sıfır tutarı ve geçersiz tarihi reddeder', () => {
+    expect(() => buildInstallmentSchedule({ ...base, totalMinor: 0 })).toThrow(/pozitif/);
+    expect(() => buildInstallmentSchedule({ ...base, purchaseDate: 'gecersiz' })).toThrow(/tarih/);
+  });
 });
 
 describe('cancelInstallmentPlan', () => {

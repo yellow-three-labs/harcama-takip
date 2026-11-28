@@ -26,6 +26,10 @@ describe('parseTRY', () => {
   it('güvenli olmayan tamsayıyı reddeder', () => {
     expect(() => parseTRY('90.071.992.547.409,92')).toThrow(/güvenli/);
   });
+
+  it('metin dışı girdiyi reddeder', () => {
+    expect(() => parseTRY(125075 as unknown as string)).toThrow(/metin/);
+  });
 });
 
 describe('formatTRY', () => {
