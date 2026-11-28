@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { format } from 'date-fns';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -37,8 +38,9 @@ function toDate(value: string): Date {
   return date;
 }
 
-function timestampedName(extension: string): string {
-  return `harcama-takip-${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`;
+/** Dosya adı UTC değil cihazın yerel tarih-saatiyle oluşturulur. */
+function timestampedName(prefix: string, extension: string): string {
+  return `${prefix}-${format(new Date(), 'yyyy-MM-dd-HHmm')}.${extension}`;
 }
 
 export default function AyarlarEkrani() {
@@ -59,8 +61,8 @@ export default function AyarlarEkrani() {
   const { data: planRows } = useLiveQuery(db.select().from(installmentPlans), [db]);
   const { data: itemRows } = useLiveQuery(db.select().from(installmentItems), [db]);
 
-  async function shareText(text: string, extension: string, mimeType: string) {
-    const file = new File(Paths.cache, timestampedName(extension));
+  async function shareText(prefix: string, text: string, extension: string, mimeType: string) {
+    const file = new File(Paths.cache, timestampedName(prefix, extension));
     await file.write(text);
     await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: 'Harcama Takip dışa aktarma' });
   }
@@ -76,7 +78,7 @@ export default function AyarlarEkrani() {
         installmentPlans: planRows ?? [],
         installmentItems: itemRows ?? [],
       });
-      await shareText(JSON.stringify(snapshot, null, 2), 'json', 'application/json');
+      await shareText('harcama-takip', JSON.stringify(snapshot, null, 2), 'json', 'application/json');
     } catch (cause) {
       Alert.alert('Yedek alınamadı', toUserMessage(cause));
     } finally {
@@ -100,7 +102,7 @@ export default function AyarlarEkrani() {
         amountMinor: transaction.amountMinor,
         note: transaction.note,
       }));
-      await shareText(toTransactionsCsv(rows), 'csv', 'text/csv');
+      await shareText('harcama-takip-islemler', toTransactionsCsv(rows), 'csv', 'text/csv');
     } catch (cause) {
       Alert.alert('CSV oluşturulamadı', toUserMessage(cause));
     } finally {
