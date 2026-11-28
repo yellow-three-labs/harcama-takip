@@ -9,6 +9,7 @@ import { Dimensions, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MonthPicker from '@/src/features/common/MonthPicker';
 import {
   categories as categoriesTable,
+  installmentItems,
   transactionSplits,
   transactions as transactionsTable,
 } from '@/src/db/schema';
@@ -38,16 +39,36 @@ export default function RaporlarEkrani() {
     db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
     [db],
   );
+  const { data: installmentRows } = useLiveQuery(
+    db.select().from(installmentItems).where(isNull(installmentItems.deletedAt)),
+    [db],
+  );
 
   const entries = transactionRows ?? [];
-  const breakdown = categoryBreakdown(entries, splitRows ?? [], month);
+  const items = installmentRows ?? [];
+  const breakdown = categoryBreakdown(entries, splitRows ?? [], month, items);
+  const purchaseByPlan = new Map(
+    entries
+      .filter((entry) => entry.installmentPlanId)
+      .map((entry) => [entry.installmentPlanId!, entry]),
+  );
+  const hasInstallmentInMonth =
+    [...purchaseByPlan.values()].some((entry) => format(entry.date, 'yyyy-MM') === month) ||
+    items.some((item) => {
+      const purchase = purchaseByPlan.get(item.planId);
+      return (
+        purchase != null &&
+        item.amountMinor > 0 &&
+        format(new Date(item.statementDate), 'yyyy-MM') === month
+      );
+    });
   const categoryNames = new Map((categoryRows ?? []).map((category) => [category.id, category.name]));
   const pieData = breakdown.map((item, index) => ({
     value: item.amountMinor / 100,
     color: COLORS[index % COLORS.length],
   }));
 
-  const monthly = lastMonthsTotals(entries, month, 6);
+  const monthly = lastMonthsTotals(entries, month, 6, items);
   const hasMonthlyData = monthly.some(
     (item) => item.incomeMinor !== 0 || item.expenseMinor !== 0,
   );
@@ -92,6 +113,9 @@ export default function RaporlarEkrani() {
           </Text>
         </View>
       ))}
+      {hasInstallmentInMonth ? (
+        <Text style={styles.note}>Taksitli alışverişler aylık taksit tutarıyla sayılır.</Text>
+      ) : null}
 
       <Text style={styles.heading}>Son 6 ay</Text>
       <View style={styles.legend}>
@@ -143,5 +167,6 @@ const styles = StyleSheet.create({
   legendText: { color: '#16a34a', fontWeight: '600' },
   expense: { color: '#dc2626' },
   axisLabel: { fontSize: 10, color: '#6b7280' },
+  note: { fontSize: 11, color: '#6b7280', fontStyle: 'italic' },
   empty: { color: '#6b7280', fontStyle: 'italic' },
 });

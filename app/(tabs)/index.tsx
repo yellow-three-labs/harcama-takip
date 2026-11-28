@@ -15,7 +15,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
-import { accounts, transactions } from '@/src/db/schema';
+import { accounts, installmentItems, transactions } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { formatTRY } from '@/src/domain/money';
 import { monthlyTotals } from '@/src/domain/reports';
@@ -58,10 +58,14 @@ export default function OzetEkrani() {
     db.select().from(transactions).where(isNull(transactions.deletedAt)),
     [db],
   );
+  const { data: installmentRows } = useLiveQuery(
+    db.select().from(installmentItems).where(isNull(installmentItems.deletedAt)),
+    [db],
+  );
 
   const entries = transactionRows ?? [];
   const activeAccounts = accountRows ?? [];
-  const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'));
+  const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
   const statements = useCardStatements(activeAccounts);
 
   return (
