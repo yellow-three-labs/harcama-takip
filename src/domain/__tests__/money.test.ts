@@ -1,4 +1,4 @@
-import { assertMinor, formatTRY, parseTRY, sumMinor } from '../money';
+import { assertMinor, formatCompactTRY, formatTRY, parseTRY, sumMinor } from '../money';
 
 describe('parseTRY', () => {
   it.each([
@@ -57,6 +57,27 @@ describe('formatTRY', () => {
   it('parseTRY ile gidiş-dönüş tutarlıdır', () => {
     expect(parseTRY(formatTRY(-987654))).toBe(-987654);
     expect(parseTRY(formatTRY(0))).toBe(0);
+  });
+});
+
+describe('formatCompactTRY', () => {
+  it.each([
+    [0, '0'],
+    [50000, '500'],
+    [125075, '1,3 B'],
+    [150000, '1,5 B'],
+    [1200000, '12 B'],
+    [1234567, '12,3 B'],
+    [99999900, '1 Mn'],
+    [120000000, '1,2 Mn'],
+    [-150000, '-1,5 B'],
+  ])('%i kuruşu %s olarak kısaltır', (minor, expected) => {
+    expect(formatCompactTRY(minor)).toBe(expected);
+  });
+
+  it('kuruş olmayan ve güvensiz tutarı reddeder', () => {
+    expect(() => formatCompactTRY(1250.75)).toThrow(/tamsayı/);
+    expect(() => formatCompactTRY(Number.MAX_SAFE_INTEGER + 1)).toThrow(/güvenli/);
   });
 });
 

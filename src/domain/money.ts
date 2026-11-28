@@ -54,3 +54,27 @@ export function formatTRY(minor: number): string {
   const major = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${sign}₺${major},${digits.slice(-2)}`;
 }
+
+/**
+ * Grafik eksenleri için kısaltılmış TL tutarı: 150000 → "1,5 B",
+ * 120000000 → "1,2 Mn". Yuvarlama kuruş üzerinde tam sayıyla yapılır.
+ */
+export function formatCompactTRY(minor: number): string {
+  assertMinor(minor);
+  const sign = minor < 0 ? '-' : '';
+  const abs = Math.abs(minor);
+
+  const ondaBin = Math.round(abs / 10_000);
+  const ondaMilyon = Math.round(abs / 10_000_000);
+
+  if (ondaMilyon >= 10) return `${sign}${tenths(ondaMilyon)} Mn`;
+  if (ondaBin >= 10) return `${sign}${tenths(ondaBin)} B`;
+  return `${sign}${Math.round(abs / 100)}`;
+}
+
+/** 15 → "1,5", 12 → "12" (ondalık bir basamak, Türkçe ayırıcı). */
+function tenths(value: number): string {
+  const whole = Math.floor(value / 10);
+  const fraction = value % 10;
+  return fraction === 0 ? `${whole}` : `${whole},${fraction}`;
+}
