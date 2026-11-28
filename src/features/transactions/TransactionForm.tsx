@@ -1,0 +1,480 @@
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
+import { isNull } from 'drizzle-orm';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { format } from 'date-fns';
+import { tr } from 'date-fns/locale';
+import { useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import AppButton from '@/src/components/AppButton';
+import type { TransactionInput } from '@/src/db/repositories/transactions';
+import { accounts, categories as categoriesTable } from '@/src/db/schema';
+import { buildInstallmentSchedule } from '@/src/domain/installments';
+import { formatTRY, parseTRY } from '@/src/domain/money';
+import { validateSplits } from '@/src/domain/splits';
+import type { TransactionType } from '@/src/domain/types';
+import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { toUserMessage } from '@/src/lib/errors';
+
+const TYPE_OPTIONS: Array<{ value: TransactionType; label: string }> = [
+  { value: 'expense', label: 'Gider' },
+  { value: 'income', label: 'Gelir' },
+  { value: 'transfer', label: 'Transfer' },
+];
+
+type SplitRow = { key: string; categoryId: string | null; amount: string; note: string };
+
+/** Düzenleme ekranı mevcut işlemin tüm form alanlarını bu yapıyla verir. */
+export type TransactionFormInitial = {
+  type: TransactionType;
+  accountId: string;
+  toAccountId: string | null;
+  amountMinor: number;
+  categoryId: string | null;
+  date: Date;
+  note: string | null;
+  splits: Array<{ categoryId: string | null; amountMinor: number; note: string | null }>;
+  installment: { count: number; interestMinor: number } | null;
+};
+
+type TransactionFormProps = {
+  initial?: TransactionFormInitial;
+  saveLabel: string;
+  onSave: (input: TransactionInput) => Promise<void>;
+  /** Düzenleme ekranındaki sil düğmesi gibi ek eylemler. */
+  footer?: ReactNode;
+};
+
+function safeParse(value: string): number | null {
+  try {
+    if (!value.trim()) return null;
+    return parseTRY(value.trim());
+  } catch {
+    return null;
+  }
+}
+
+/** Yeni ekleme ve düzenleme ekranlarının paylaştığı işlem formu. */
+export default function TransactionForm({
+  initial,
+  saveLabel,
+  onSave,
+  footer,
+}: TransactionFormProps) {
+  const db = useDatabase();
+  const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
+  const [amountText, setAmountText] = useState(
+    initial ? formatTRY(initial.amountMinor) : '',
+  );
+  const [accountId, setAccountId] = useState<string | null>(initial?.accountId ?? null);
+  const [toAccountId, setToAccountId] = useState<string | null>(initial?.toAccountId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
+  const [date, setDate] = useState(initial?.date ?? new Date());
+  const [note, setNote] = useState(initial?.note ?? '');
+  const [splitEnabled, setSplitEnabled] = useState((initial?.splits.length ?? 0) > 0);
+  const [rows, setRows] = useState<SplitRow[]>(() =>
+    initial?.splits.length
+      ? initial.splits.map((split, index) => ({
+          key: `baslangic-${index}`,
+          categoryId: split.categoryId,
+          amount: formatTRY(split.amountMinor),
+          note: split.note ?? '',
+        }))
+      : [{ key: '1', categoryId: null, amount: '', note: '' }],
+  );
+  const [installmentEnabled, setInstallmentEnabled] = useState(initial?.installment != null);
+  const [installmentCount, setInstallmentCount] = useState(
+    String(initial?.installment?.count ?? 6),
+  );
+  const [interestText, setInterestText] = useState(
+    initial?.installment ? formatTRY(initial.installment.interestMinor) : '0',
+  );
+  const [saving, setSaving] = useState(false);
+
+  const { data: accountRows } = useLiveQuery(
+    db.select().from(accounts).where(isNull(accounts.deletedAt)),
+    [db],
+  );
+  const { data: categoryRows } = useLiveQuery(
+    db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
+    [db],
+  );
+
+  const accountList = accountRows ?? [];
+  const effectiveAccountId = accountId ?? accountList[0]?.id ?? null;
+  const selectedAccount = accountList.find((account) => account.id === effectiveAccountId) ?? null;
+  const cardAccount =
+    type === 'expense' &&
+    selectedAccount?.type === 'credit_card' &&
+    selectedAccount.statementDay != null
+      ? selectedAccount
+      : null;
+  const relevantCategories = (categoryRows ?? []).filter(
+    (category) => category.kind === (type === 'income' ? 'income' : 'expense'),
+  );
+
+  const amountMinor = safeParse(amountText);
+  const splitAmounts = rows.map((row) => safeParse(row.amount));
+  // Boş/geçersiz satır kalanı sıfırlamasın; yalnızca geçerli tutarlar sayılsın.
+  const validSplitAmounts = splitAmounts.filter((value): value is number => value != null && value > 0);
+  const splitsValid = !splitEnabled || validSplitAmounts.length === splitAmounts.length;
+  const splitSum = validSplitAmounts.reduce<number>((sum, value) => sum + value, 0);
+  const remaining = (amountMinor ?? 0) - splitSum;
+
+  const count = Number(installmentCount);
+  const interestMinor = safeParse(interestText) ?? 0;
+  const validInstallmentCount = Number.isInteger(count) && count >= 2 && count <= 12;
+  const schedule =
+    cardAccount &&
+    installmentEnabled &&
+    amountMinor != null &&
+    amountMinor > 0 &&
+    validInstallmentCount
+      ? buildInstallmentSchedule({
+          totalMinor: amountMinor,
+          count,
+          statementDay: cardAccount.statementDay!,
+          interestMinor,
+          purchaseDate: date,
+        })
+      : [];
+
+  const canSave =
+    !saving &&
+    amountMinor != null &&
+    amountMinor > 0 &&
+    effectiveAccountId != null &&
+    (type !== 'transfer' || (toAccountId != null && toAccountId !== effectiveAccountId)) &&
+    (!splitEnabled || (splitsValid && remaining === 0)) &&
+    (!installmentEnabled || (cardAccount != null && validInstallmentCount));
+
+  function changeType(next: TransactionType) {
+    if (next === type) return;
+    setType(next);
+    setCategoryId(null);
+    if (next !== 'expense') setInstallmentEnabled(false);
+    if (next === 'transfer') setSplitEnabled(false);
+  }
+
+  function toggleSplit(value: boolean) {
+    if (value && installmentEnabled) {
+      Alert.alert('Prototip sınırı', 'Bölme ve taksit aynı işlemde kullanılamaz. Önce taksiti kapatın.');
+      return;
+    }
+    setSplitEnabled(value);
+  }
+
+  function toggleInstallment(value: boolean) {
+    if (value && splitEnabled) {
+      Alert.alert('Prototip sınırı', 'Bölme ve taksit aynı işlemde kullanılamaz. Önce bölmeyi kapatın.');
+      return;
+    }
+    setInstallmentEnabled(value);
+  }
+
+  function updateRow(key: string, patch: Partial<SplitRow>) {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  function handleDateChange(event: DateTimePickerEvent, selected?: Date) {
+    if (event.type === 'set' && selected) setDate(selected);
+  }
+
+  function openDatePicker() {
+    DateTimePickerAndroid.open({
+      value: date,
+      mode: 'date',
+      onChange: handleDateChange,
+    });
+  }
+
+  async function handleSave() {
+    if (!canSave || amountMinor == null || effectiveAccountId == null) return;
+    setSaving(true);
+    try {
+      if (splitEnabled && rows.length > 0) {
+        validateSplits(
+          amountMinor,
+          rows.map((row) => ({ amountMinor: safeParse(row.amount) ?? 0 })),
+        );
+      }
+      await onSave({
+        type,
+        accountId: effectiveAccountId,
+        toAccountId: type === 'transfer' ? toAccountId : null,
+        amountMinor,
+        categoryId: type === 'transfer' ? null : categoryId,
+        date,
+        note: note.trim() || null,
+        splits: splitEnabled
+          ? rows.map((row) => ({
+              categoryId: row.categoryId,
+              amountMinor: safeParse(row.amount) ?? 0,
+              note: row.note.trim() || null,
+            }))
+          : undefined,
+        installment: installmentEnabled ? { count, interestMinor } : undefined,
+      });
+    } catch (cause) {
+      Alert.alert('İşlem kaydedilemedi', toUserMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <Text style={styles.heading}>İşlem türü</Text>
+      <View style={styles.row}>
+        {TYPE_OPTIONS.map((option) => (
+          <AppButton
+            key={option.value}
+            title={option.label}
+            selected={type === option.value}
+            onPress={() => changeType(option.value)}
+          />
+        ))}
+      </View>
+
+      <Text style={styles.heading}>Tutar</Text>
+      <TextInput
+        style={styles.input}
+        placeholder="Örn. 1250,75"
+        value={amountText}
+        onChangeText={setAmountText}
+        keyboardType="decimal-pad"
+      />
+
+      <Text style={styles.heading}>Hesap</Text>
+      <View style={styles.row}>
+        {accountList.map((account) => (
+          <AppButton
+            key={account.id}
+            title={account.name}
+            selected={effectiveAccountId === account.id}
+            onPress={() => {
+              if (account.id === effectiveAccountId) return;
+              setAccountId(account.id);
+              setToAccountId(null);
+              setInstallmentEnabled(false);
+            }}
+          />
+        ))}
+      </View>
+      {accountList.length === 0 ? (
+        <Text style={styles.hint}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
+      ) : null}
+
+      {type === 'transfer' ? (
+        <>
+          <Text style={styles.heading}>Hedef hesap</Text>
+          <View style={styles.row}>
+            {accountList
+              .filter((account) => account.id !== effectiveAccountId)
+              .map((account) => (
+                <AppButton
+                  key={account.id}
+                  title={account.name}
+                  selected={toAccountId === account.id}
+                  onPress={() => setToAccountId(account.id)}
+                />
+              ))}
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={styles.heading}>Kategori</Text>
+          <View style={styles.row}>
+            {relevantCategories.map((category) => (
+              <AppButton
+                key={category.id}
+                title={`${category.icon ?? ''} ${category.name}`.trim()}
+                selected={categoryId === category.id}
+                onPress={() => setCategoryId(category.id)}
+              />
+            ))}
+          </View>
+        </>
+      )}
+
+      <Text style={styles.heading}>Tarih</Text>
+      {Platform.OS === 'ios' ? (
+        <DateTimePicker
+          value={date}
+          mode="date"
+          display="default"
+          locale="tr-TR"
+          onChange={handleDateChange}
+        />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tarih seç"
+          onPress={openDatePicker}
+          style={styles.dateField}>
+          <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+          <Ionicons name="calendar-outline" size={20} color="#2563eb" />
+        </Pressable>
+      )}
+
+      <Text style={styles.heading}>Not</Text>
+      <TextInput style={styles.input} value={note} onChangeText={setNote} placeholder="İsteğe bağlı" />
+
+      {type !== 'transfer' ? (
+        <View style={styles.toggleRow}>
+          <Text style={styles.toggleLabel}>Böl (alt kalemler)</Text>
+          <Switch value={splitEnabled} onValueChange={toggleSplit} />
+        </View>
+      ) : null}
+      <Text style={styles.hint}>Bölme ve taksit aynı anda seçilemez (prototip sınırı).</Text>
+
+      {splitEnabled ? (
+        <View style={styles.section}>
+          {rows.map((row, index) => (
+            <View key={row.key} style={styles.splitRow}>
+              <Text style={styles.splitTitle}>Alt kalem {index + 1}</Text>
+              <View style={styles.row}>
+                {relevantCategories.map((category) => (
+                  <AppButton
+                    key={category.id}
+                    title={category.name}
+                    selected={row.categoryId === category.id}
+                    onPress={() => updateRow(row.key, { categoryId: category.id })}
+                  />
+                ))}
+              </View>
+              <TextInput
+                style={styles.input}
+                placeholder="Tutar"
+                value={row.amount}
+                onChangeText={(value) => updateRow(row.key, { amount: value })}
+                keyboardType="decimal-pad"
+              />
+              <TextInput
+                style={styles.input}
+                placeholder="Not"
+                value={row.note}
+                onChangeText={(value) => updateRow(row.key, { note: value })}
+              />
+              {rows.length > 1 ? (
+                <AppButton
+                  title="Satırı sil"
+                  onPress={() => setRows((current) => current.filter((item) => item.key !== row.key))}
+                />
+              ) : null}
+            </View>
+          ))}
+          <AppButton
+            title="Alt kalem ekle"
+            onPress={() =>
+              setRows((current) => [
+                ...current,
+                { key: `${Date.now()}`, categoryId: null, amount: '', note: '' },
+              ])
+            }
+          />
+          <Text style={[styles.remaining, remaining === 0 ? styles.ok : styles.bad]}>
+            Kalan: {formatTRY(remaining)}
+          </Text>
+          {!splitsValid ? <Text style={styles.warning}>Tüm alt kalemlere tutar girin</Text> : null}
+        </View>
+      ) : null}
+
+      {cardAccount ? (
+        <View style={styles.toggleRow}>
+          <Text style={styles.toggleLabel}>Taksit</Text>
+          <Switch value={installmentEnabled} onValueChange={toggleInstallment} />
+        </View>
+      ) : null}
+
+      {installmentEnabled && cardAccount ? (
+        <View style={styles.section}>
+          <Text style={styles.hint}>Kesim günü: {cardAccount.statementDay} (hesaptan alınır)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Taksit sayısı (2-12)"
+            value={installmentCount}
+            onChangeText={setInstallmentCount}
+            keyboardType="number-pad"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Vade farkı (TL)"
+            value={interestText}
+            onChangeText={setInterestText}
+            keyboardType="decimal-pad"
+          />
+          {schedule.length > 0 ? (
+            <View style={styles.preview}>
+              <Text style={styles.previewTitle}>Taksit önizlemesi</Text>
+              {schedule.map((item) => (
+                <Text key={item.seq} style={styles.previewRow}>
+                  {format(item.statementDate, 'd MMM yyyy', { locale: tr })} —{' '}
+                  {formatTRY(item.amountMinor + item.interestMinor)}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {saving ? (
+        <ActivityIndicator />
+      ) : (
+        <AppButton title={saveLabel} primary disabled={!canSave} onPress={() => void handleSave()} />
+      )}
+      {footer}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, paddingBottom: 100, gap: 8, backgroundColor: '#ffffff' },
+  heading: { fontSize: 16, fontWeight: '700', marginTop: 10 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
+  dateField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+  },
+  dateText: { fontSize: 15, color: '#1f2937' },
+  hint: { fontSize: 12, color: '#6b7280' },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  toggleLabel: { fontSize: 16, fontWeight: '600' },
+  section: { padding: 12, borderRadius: 10, backgroundColor: '#f9fafb', gap: 8 },
+  splitRow: { padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
+  splitTitle: { fontWeight: '600' },
+  remaining: { fontSize: 15, fontWeight: '700' },
+  warning: { fontSize: 12, color: '#b91c1c' },
+  ok: { color: '#15803d' },
+  bad: { color: '#b91c1c' },
+  preview: { gap: 2 },
+  previewTitle: { fontWeight: '700', marginTop: 6 },
+  previewRow: { fontSize: 13, color: '#374151' },
+});

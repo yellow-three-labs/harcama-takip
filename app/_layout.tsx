@@ -50,6 +50,10 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
           name="transaction/new"
           options={{ title: 'İşlem ekle', presentation: 'modal' }}
         />
+        <Stack.Screen
+          name="transaction/[id]"
+          options={{ title: 'İşlemi düzenle', presentation: 'modal' }}
+        />
         <Stack.Screen name="settings" options={{ title: 'Ayarlar' }} />
       </Stack>
       <StatusBar style="dark" />

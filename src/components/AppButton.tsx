@@ -7,6 +7,8 @@ type AppButtonProps = {
   selected?: boolean;
   /** Ana eylem düğmesinde birincil görünümü kullanır. */
   primary?: boolean;
+  /** Silme gibi yıkıcı eylemlerde kırmızı görünümü kullanır. */
+  danger?: boolean;
   disabled?: boolean;
 };
 
@@ -15,9 +17,10 @@ export default function AppButton({
   onPress,
   selected = false,
   primary = false,
+  danger = false,
   disabled = false,
 }: AppButtonProps) {
-  const highlighted = selected || primary;
+  const highlighted = selected || primary || danger;
 
   return (
     <Pressable
@@ -29,6 +32,7 @@ export default function AppButton({
         styles.button,
         selected && styles.selected,
         primary && styles.primary,
+        danger && styles.danger,
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}>
@@ -51,6 +55,7 @@ const styles = StyleSheet.create({
   },
   selected: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
   primary: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+  danger: { backgroundColor: '#b91c1c', borderColor: '#b91c1c' },
   pressed: { opacity: 0.75 },
   disabled: { opacity: 0.5 },
   label: { fontSize: 15, fontWeight: '600', color: '#1f2937' },

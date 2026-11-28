@@ -1,22 +1,15 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isNull } from 'drizzle-orm';
 import { format, parseISO } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
 import MonthPicker from '@/src/features/common/MonthPicker';
-import { softDeleteTransaction } from '@/src/db/repositories/transactions';
 import {
   accounts as accountsTable,
   categories as categoriesTable,
@@ -26,7 +19,7 @@ import {
 } from '@/src/db/schema';
 import { formatTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
-import { toUserMessage } from '@/src/lib/errors';
+import { confirmDeleteTransaction } from '@/src/features/transactions/confirmDeleteTransaction';
 
 type Group = { date: string; label: string; items: typeof transactionsTable.$inferSelect[] };
 
@@ -56,7 +49,10 @@ export default function IslemlerEkrani() {
     db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
     [db],
   );
-  const { data: planRows } = useLiveQuery(db.select().from(installmentPlans), [db]);
+  const { data: planRows } = useLiveQuery(
+    db.select().from(installmentPlans).where(isNull(installmentPlans.deletedAt)),
+    [db],
+  );
   const { data: splitRows } = useLiveQuery(
     db.select().from(transactionSplits).where(isNull(transactionSplits.deletedAt)),
     [db],
@@ -115,21 +111,6 @@ export default function IslemlerEkrani() {
     return [...byDay.values()];
   }, [transactionRows, month, accountFilter]);
 
-  function confirmDelete(id: string) {
-    Alert.alert('İşlemi sil', 'Bu işlemi silmek istiyor musunuz?', [
-      { text: 'Vazgeç', style: 'cancel' },
-      {
-        text: 'Sil',
-        style: 'destructive',
-        onPress: () => {
-          void softDeleteTransaction(db, id).catch((cause: unknown) =>
-            Alert.alert('Silinemedi', toUserMessage(cause)),
-          );
-        },
-      },
-    ]);
-  }
-
   return (
     <View style={styles.screen}>
       <View style={styles.filters}>
@@ -175,36 +156,53 @@ export default function IslemlerEkrani() {
                   : splitCategoryTitle(splitNames);
 
               return (
-                <Pressable
-                  key={transaction.id}
-                  onLongPress={() => confirmDelete(transaction.id)}
-                  delayLongPress={500}
-                  style={styles.transaction}>
-                  <View style={styles.transactionText}>
-                    <Text style={styles.category}>{category}</Text>
-                    <Text style={styles.meta}>
-                      {isTransfer ? 'Transfer' : source}
-                      {plan ? ` · ${plan.count} taksit` : ''}
-                      {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
+                <View key={transaction.id} style={styles.transaction}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${category} işlemini düzenle`}
+                    onPress={() =>
+                      router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
+                    }
+                    onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
+                    delayLongPress={500}
+                    style={styles.transactionMain}>
+                    <View style={styles.transactionText}>
+                      <Text style={styles.category}>{category}</Text>
+                      <Text style={styles.meta}>
+                        {isTransfer ? 'Transfer' : source}
+                        {plan ? ` · ${plan.count} taksit` : ''}
+                        {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
+                      </Text>
+                      {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
+                    </View>
+                    <Text
+                      style={[
+                        styles.amount,
+                        transaction.type === 'expense' && styles.expense,
+                        transaction.type === 'income' && styles.income,
+                        isTransfer && styles.transfer,
+                      ]}>
+                      {isTransfer ? '' : transaction.type === 'income' ? '+' : '-'}
+                      {formatTRY(transaction.amountMinor)}
                     </Text>
-                    {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
-                  </View>
-                  <Text
-                    style={[
-                      styles.amount,
-                      transaction.type === 'expense' && styles.expense,
-                      transaction.type === 'income' && styles.income,
-                      isTransfer && styles.transfer,
-                    ]}>
-                    {isTransfer ? '' : transaction.type === 'income' ? '+' : '-'}
-                    {formatTRY(transaction.amountMinor)}
-                  </Text>
-                </Pressable>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="İşlemi sil"
+                    hitSlop={8}
+                    onPress={() => confirmDeleteTransaction(db, transaction.id)}
+                    style={styles.deleteButton}>
+                    <Ionicons name="trash-outline" size={18} color="#b91c1c" />
+                  </Pressable>
+                </View>
               );
             })}
           </View>
         )}
         ListEmptyComponent={<Text style={styles.empty}>Bu ay için işlem yok.</Text>}
+        ListFooterComponent={
+          <Text style={styles.hint}>Düzenlemek için işleme dokunun.</Text>
+        }
       />
       <FloatingAddButton onPress={() => router.push('/transaction/new')} />
     </View>
@@ -226,7 +224,10 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f3f4f6',
     gap: 8,
   },
+  transactionMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   transactionText: { flex: 1 },
+  deleteButton: { padding: 6 },
+  hint: { fontSize: 12, color: '#6b7280', textAlign: 'center', marginTop: 12 },
   category: { fontSize: 15, fontWeight: '600' },
   meta: { fontSize: 12, color: '#6b7280' },
   note: { fontSize: 12, color: '#9ca3af' },
