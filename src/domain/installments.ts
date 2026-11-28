@@ -39,7 +39,7 @@ function statementDate(year: number, monthIndex: number, day: number): Date {
   return setDate(firstOfMonth, Math.min(day, getDaysInMonth(firstOfMonth)));
 }
 
-/** Bölünmeyen kuruş artığı ilk taksitlere eklenir; toplam korunur. */
+/** Bölünmeyen kuruş artığının tamamı ilk taksite eklenir; toplam korunur. */
 function splitEvenly(totalMinor: number, count: number): number[] {
   assertMinor(totalMinor);
   const total = BigInt(totalMinor);
@@ -48,7 +48,7 @@ function splitEvenly(totalMinor: number, count: number): number[] {
   const remainder = total % pieces;
 
   return Array.from({ length: count }, (_, index) =>
-    Number(quotient) + (BigInt(index) < remainder ? 1 : 0),
+    Number(quotient) + (index === 0 ? Number(remainder) : 0),
   );
 }
 

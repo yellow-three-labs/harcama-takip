@@ -82,7 +82,7 @@ describe('buildInstallmentSchedule — plan 6. bölüm senaryoları', () => {
     expect(schedule.reduce((sum, item) => sum + item.interestMinor, 0)).toBe(12000);
   });
 
-  it('5a) Vade farkı bölünmezse kuruş artığı ilk taksite eklenir', () => {
+  it('5a) Vade farkı bölünmezse kuruş artığı yalnız ilk taksite eklenir', () => {
     const schedule = buildInstallmentSchedule({
       ...base,
       totalMinor: 100000,
@@ -92,16 +92,27 @@ describe('buildInstallmentSchedule — plan 6. bölüm senaryoları', () => {
     expect(schedule.map((item) => item.interestMinor)).toEqual([34, 33, 33]);
   });
 
-  it('Ek senaryo: 7 taksitte kuruş artığı ilk taksitlere dağıtılır ve toplam korunur', () => {
+  it('Ek senaryo: 7 taksitte kuruş artığının tamamı ilk taksite eklenir ve toplam korunur', () => {
     const schedule = buildInstallmentSchedule({
       ...base,
       totalMinor: 100000,
       count: 7,
     });
     expect(schedule.map((item) => item.amountMinor)).toEqual([
-      14286, 14286, 14286, 14286, 14286, 14285, 14285,
+      14290, 14285, 14285, 14285, 14285, 14285, 14285,
     ]);
     expect(schedule.reduce((sum, item) => sum + item.amountMinor, 0)).toBe(100000);
+  });
+
+  it('5b) 1.000 kuruş vade farkı 7 taksite 148 + 6 × 142 olarak dağılır', () => {
+    const schedule = buildInstallmentSchedule({
+      ...base,
+      totalMinor: 100000,
+      count: 7,
+      interestMinor: 1000,
+    });
+    expect(schedule.map((item) => item.interestMinor)).toEqual([148, 142, 142, 142, 142, 142, 142]);
+    expect(schedule.reduce((sum, item) => sum + item.interestMinor, 0)).toBe(1000);
   });
 
   it('ISO tarih girdisini de kabul eder', () => {
