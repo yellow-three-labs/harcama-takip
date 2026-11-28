@@ -151,6 +151,9 @@ export default function HesaplarEkrani() {
         const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
         const isCard = account.type === 'credit_card';
         const statement = isCard ? statements.get(account.id) : undefined;
+        const nextStatementLabel = statement
+          ? format(statement.currentStatementDate, 'd MMMM', { locale: tr })
+          : null;
 
         return (
           <View key={account.id} style={styles.account}>
@@ -163,12 +166,11 @@ export default function HesaplarEkrani() {
               <Text style={styles.balance}>Bakiye: {formatTRY(balance)}</Text>
               {statement ? (
                 <View style={styles.cardDetails}>
-                  <Text>Bu dönem borç: {formatTRY(statement.currentPeriodMinor)}</Text>
-                  <Text>Gelecek dönem: {formatTRY(statement.nextPeriodMinor)}</Text>
                   <Text>
-                    Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)} · Kesim:{' '}
-                    {format(statement.currentStatementDate, 'd MMMM', { locale: tr })}
+                    Sonraki ekstre ({nextStatementLabel}): {formatTRY(statement.currentPeriodMinor)}
                   </Text>
+                  <Text>Sonraki dönemler: {formatTRY(statement.nextPeriodMinor)}</Text>
+                  <Text>Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)}</Text>
                 </View>
               ) : null}
             </Pressable>
