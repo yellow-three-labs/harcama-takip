@@ -12,7 +12,8 @@ import {
   transactionSplits,
   transactions as transactionsTable,
 } from '@/src/db/schema';
-import { formatTRY } from '@/src/domain/money';
+import { formatPercentTR } from '@/src/domain/format';
+import { formatCompactTRY, formatTRY } from '@/src/domain/money';
 import { categoryBreakdown, lastMonthsTotals } from '@/src/domain/reports';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 
@@ -45,12 +46,22 @@ export default function RaporlarEkrani() {
   }));
 
   const monthly = lastMonthsTotals(entries, month, 6);
-  const barData = monthly.map((item) => ({
-    value: item.incomeMinor / 100,
-    frontColor: '#16a34a',
-    label: format(parseISO(`${item.month}-01`), 'MMM', { locale: tr }),
-    stackData: [{ value: item.expenseMinor / 100, color: '#dc2626' }],
-  }));
+  const hasMonthlyData = monthly.some(
+    (item) => item.incomeMinor !== 0 || item.expenseMinor !== 0,
+  );
+  const peakMinor = monthly.reduce(
+    (peak, item) => Math.max(peak, item.incomeMinor, item.expenseMinor),
+    0,
+  );
+  // Eksen değerleri TL; tepe noktasını yukarı doğru bin TL'ye yuvarlar.
+  const maxValue = Math.max(1, Math.ceil(peakMinor / 100_000)) * 1000;
+  const barData = monthly.flatMap((item) => {
+    const label = format(parseISO(`${item.month}-01`), 'MMM', { locale: tr });
+    return [
+      { value: item.incomeMinor / 100, frontColor: '#16a34a', label, spacing: 2 },
+      { value: item.expenseMinor / 100, frontColor: '#dc2626' },
+    ];
+  });
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -71,7 +82,7 @@ export default function RaporlarEkrani() {
             </Text>
           </View>
           <Text style={styles.categoryValue}>
-            {formatTRY(item.amountMinor)} · %{item.percentage.toFixed(2)}
+            {formatTRY(item.amountMinor)} · {formatPercentTR(item.percentage / 100)}
           </Text>
         </View>
       ))}
@@ -81,17 +92,23 @@ export default function RaporlarEkrani() {
         <Text style={styles.legendText}>■ Gelir</Text>
         <Text style={[styles.legendText, styles.expense]}>■ Gider</Text>
       </View>
-      <BarChart
-        data={barData}
-        width={CHART_WIDTH}
-        height={220}
-        barWidth={22}
-        spacing={28}
-        roundedTop
-        xAxisLabelTextStyle={styles.axisLabel}
-        yAxisTextStyle={styles.axisLabel}
-        formatYLabel={(value) => `${Math.round(Number(value))}`}
-      />
+      {hasMonthlyData ? (
+        <BarChart
+          data={barData}
+          width={CHART_WIDTH}
+          height={220}
+          barWidth={22}
+          spacing={28}
+          maxValue={maxValue}
+          noOfSections={4}
+          roundedTop
+          xAxisLabelTextStyle={styles.axisLabel}
+          yAxisTextStyle={styles.axisLabel}
+          formatYLabel={(value) => formatCompactTRY(Math.round(Number(value)) * 100)}
+        />
+      ) : (
+        <Text style={styles.empty}>Bu dönemde veri yok</Text>
+      )}
     </ScrollView>
   );
 }
