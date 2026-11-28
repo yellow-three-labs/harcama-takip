@@ -1,5 +1,8 @@
 import * as LocalAuthentication from 'expo-local-authentication';
+import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useState } from 'react';
+
+export const BIOMETRIC_SETTING_KEY = 'harcama-takip.biyometrik-kilit';
 
 export type GateStatus = 'checking' | 'locked' | 'unlocked';
 
@@ -27,13 +30,14 @@ export function useBiometricGate() {
 
     void (async () => {
       try {
-        const [hasHardware, isEnrolled] = await Promise.all([
+        const [hasHardware, isEnrolled, enabled] = await Promise.all([
           LocalAuthentication.hasHardwareAsync(),
           LocalAuthentication.isEnrolledAsync(),
+          SecureStore.getItemAsync(BIOMETRIC_SETTING_KEY),
         ]);
         if (!active) return;
 
-        if (!hasHardware || !isEnrolled) {
+        if (enabled === 'false' || !hasHardware || !isEnrolled) {
           setStatus('unlocked');
           return;
         }

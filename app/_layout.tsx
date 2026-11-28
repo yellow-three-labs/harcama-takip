@@ -2,9 +2,10 @@ import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Button, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import migrations from '@/drizzle/migrations';
+import AppButton from '@/src/components/AppButton';
 import { getDatabase, type AppDatabase } from '@/src/db/client';
 import { seedCategories } from '@/src/db/seed';
 import { DatabaseContext } from '@/src/features/bootstrap/DatabaseContext';
@@ -45,6 +46,11 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
     <DatabaseContext.Provider value={db}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="transaction/new"
+          options={{ title: 'İşlem ekle', presentation: 'modal' }}
+        />
+        <Stack.Screen name="settings" options={{ title: 'Ayarlar' }} />
       </Stack>
       <StatusBar style="dark" />
     </DatabaseContext.Provider>
@@ -77,7 +83,7 @@ export default function RootLayout() {
       <View style={styles.center}>
         <Text style={styles.title}>Uygulama kilitli</Text>
         {gate.error ? <Text style={styles.message}>{gate.error}</Text> : null}
-        <Button title="Kilidi aç" onPress={() => void gate.authenticate()} />
+        <AppButton title="Kilidi aç" primary onPress={() => void gate.authenticate()} />
       </View>
     );
   }

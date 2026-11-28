@@ -1,27 +1,26 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { asc, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
-import { useState } from 'react';
+import { useNavigation, useRouter } from 'expo-router';
+import { useLayoutEffect } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
-import { computeBalance } from '@/src/domain/balance';
-import { formatTRY, parseTRY } from '@/src/domain/money';
-import { monthlyTotals } from '@/src/domain/reports';
-import type { BalanceEntry, LedgerEntry } from '@/src/domain/types';
-import { accounts, transactions } from '@/src/db/schema';
-import { createAccount } from '@/src/db/repositories/accounts';
-import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import AppButton from '@/src/components/AppButton';
-import { toUserMessage } from '@/src/lib/errors';
+import FloatingAddButton from '@/src/features/common/FloatingAddButton';
+import { accounts, transactions } from '@/src/db/schema';
+import { computeBalance } from '@/src/domain/balance';
+import { formatTRY } from '@/src/domain/money';
+import { monthlyTotals } from '@/src/domain/reports';
+import { useCardStatements } from '@/src/features/cards/useCardStatements';
+import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 
 const TYPE_LABELS = {
   cash: 'Nakit',
@@ -29,17 +28,30 @@ const TYPE_LABELS = {
   credit_card: 'Kredi kartı',
 } as const;
 
-type AccountType = keyof typeof TYPE_LABELS;
-
 export default function OzetEkrani() {
   const db = useDatabase();
-  const [name, setName] = useState('');
-  const [type, setType] = useState<AccountType>('bank');
-  const [opening, setOpening] = useState('0');
-  const [saving, setSaving] = useState(false);
+  const router = useRouter();
+  const navigation = useNavigation();
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Ayarlar"
+          onPress={() => router.push('/settings')}
+          style={({ pressed }) => [styles.gear, pressed && styles.pressed]}>
+          <Ionicons name="settings-outline" size={22} color="#2563eb" />
+        </Pressable>
+      ),
+    });
+  }, [navigation, router]);
 
   const { data: accountRows } = useLiveQuery(
-    db.select().from(accounts).where(isNull(accounts.deletedAt)).orderBy(asc(accounts.createdAt)),
+    db
+      .select()
+      .from(accounts)
+      .where(and(isNull(accounts.deletedAt), eq(accounts.archived, false))),
     [db],
   );
   const { data: transactionRows } = useLiveQuery(
@@ -47,97 +59,63 @@ export default function OzetEkrani() {
     [db],
   );
 
-  const entries: LedgerEntry[] = transactionRows ?? [];
-  const balanceEntries: BalanceEntry[] = entries;
+  const entries = transactionRows ?? [];
+  const activeAccounts = accountRows ?? [];
   const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'));
-
-  async function handleAddAccount() {
-    setSaving(true);
-    try {
-      await createAccount(db, {
-        name: name.trim(),
-        type,
-        openingBalanceMinor: parseTRY(opening.trim() || '0'),
-      });
-      setName('');
-      setOpening('0');
-    } catch (cause) {
-      Alert.alert('Hesap eklenemedi', toUserMessage(cause));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const statements = useCardStatements(activeAccounts);
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.heading}>Bu ay</Text>
-      <Text style={styles.subheading}>{format(new Date(), 'MMMM yyyy', { locale: tr })}</Text>
-      <View style={styles.summary}>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>Gelir</Text>
-          <Text style={[styles.summaryValue, styles.income]}>{formatTRY(totals.incomeMinor)}</Text>
-        </View>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>Gider</Text>
-          <Text style={[styles.summaryValue, styles.expense]}>{formatTRY(totals.expenseMinor)}</Text>
-        </View>
-      </View>
-
-      <Text style={styles.heading}>Hesaplar</Text>
-      {(accountRows ?? []).map((account) => (
-        <View key={account.id} style={styles.account}>
-          <View>
-            <Text style={styles.accountName}>{account.name}</Text>
-            <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.heading}>Bu ay</Text>
+        <Text style={styles.subheading}>{format(new Date(), 'MMMM yyyy', { locale: tr })}</Text>
+        <View style={styles.summary}>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>Gelir</Text>
+            <Text style={[styles.summaryValue, styles.income]}>{formatTRY(totals.incomeMinor)}</Text>
           </View>
-          <Text style={styles.balance}>
-            {formatTRY(computeBalance(account.openingBalanceMinor, balanceEntries, account.id))}
-          </Text>
+          <View style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>Gider</Text>
+            <Text style={[styles.summaryValue, styles.expense]}>{formatTRY(totals.expenseMinor)}</Text>
+          </View>
         </View>
-      ))}
-      {(accountRows ?? []).length === 0 ? (
-        <Text style={styles.empty}>Henüz hesap yok. İlk hesabınızı ekleyin.</Text>
-      ) : null}
 
-      <Text style={styles.heading}>Hesap ekle</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Hesap adı (ör. Ana banka)"
-        value={name}
-        onChangeText={setName}
-      />
-      <View style={styles.typeRow}>
-        {(Object.keys(TYPE_LABELS) as AccountType[]).map((option) => (
-          <AppButton
-            key={option}
-            title={TYPE_LABELS[option]}
-            selected={type === option}
-            onPress={() => setType(option)}
-          />
-        ))}
-      </View>
-      <TextInput
-        style={styles.input}
-        placeholder="Açılış bakiyesi (ör. 1.250,75)"
-        value={opening}
-        onChangeText={setOpening}
-        keyboardType="numeric"
-      />
-      {saving ? (
-        <ActivityIndicator />
-      ) : (
-        <AppButton
-          title="Hesap ekle"
-          primary
-          onPress={() => void handleAddAccount()}
-        />
-      )}
-    </ScrollView>
+        <AppButton title="İşlem ekle" primary onPress={() => router.push('/transaction/new')} />
+
+        <Text style={styles.heading}>Hesaplar</Text>
+        {activeAccounts.map((account) => {
+          const statement = account.type === 'credit_card' ? statements.get(account.id) : null;
+          return (
+            <View key={account.id} style={styles.account}>
+              <View>
+                <Text style={styles.accountName}>{account.name}</Text>
+                <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
+              </View>
+              <Text style={styles.balance}>
+                {formatTRY(computeBalance(account.openingBalanceMinor, entries, account.id))}
+              </Text>
+              {statement ? (
+                <View style={styles.cardDetails}>
+                  <Text>Bu dönem: {formatTRY(statement.currentPeriodMinor)}</Text>
+                  <Text>Gelecek dönem: {formatTRY(statement.nextPeriodMinor)}</Text>
+                  <Text>Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)}</Text>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+        {activeAccounts.length === 0 ? (
+          <Text style={styles.empty}>Henüz hesap yok. Hesaplar sekmesinden ekleyin.</Text>
+        ) : null}
+      </ScrollView>
+      <FloatingAddButton onPress={() => router.push('/transaction/new')} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 10, backgroundColor: '#ffffff' },
+  screen: { flex: 1, backgroundColor: '#ffffff' },
+  container: { padding: 16, paddingBottom: 100, gap: 10 },
   heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
   subheading: { fontSize: 13, color: '#6b7280', marginTop: -8 },
   summary: { flexDirection: 'row', gap: 12 },
@@ -154,6 +132,7 @@ const styles = StyleSheet.create({
   expense: { color: '#b91c1c' },
   account: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 12,
@@ -163,13 +142,8 @@ const styles = StyleSheet.create({
   accountName: { fontSize: 15, fontWeight: '600' },
   accountType: { fontSize: 12, color: '#6b7280' },
   balance: { fontSize: 15, fontWeight: '600' },
+  cardDetails: { width: '100%', gap: 2, paddingTop: 4 },
   empty: { color: '#6b7280', fontStyle: 'italic' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 15,
-  },
-  typeRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  gear: { padding: 8 },
+  pressed: { opacity: 0.6 },
 });
