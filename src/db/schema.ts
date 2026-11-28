@@ -22,9 +22,10 @@ export const accounts = sqliteTable(
   {
     id: primaryId(),
     name: text('name').notNull(),
-    type: text('type', { enum: ['cash', 'bank', 'credit_card'] }).notNull(),
+    type: text('type', { enum: ['cash', 'bank', 'credit_card', 'person'] }).notNull(),
     currency: text('currency').notNull().default('TRY'),
     openingBalanceMinor: integer('opening_balance_minor').notNull().default(0),
+    note: text('note'),
     statementDay: integer('statement_day'),
     dueDay: integer('due_day'),
     creditLimitMinor: integer('credit_limit_minor'),
@@ -66,6 +67,9 @@ export const transactions = sqliteTable(
     note: text('note'),
     installmentPlanId: text('installment_plan_id'),
     currency: text('currency').notNull().default('TRY'),
+    debtKind: text('debt_kind', {
+      enum: ['lend', 'borrow', 'payment_received', 'payment_made'],
+    }),
     ...timestamps,
   },
   (table) => [

@@ -47,6 +47,10 @@ export const transactionInputSchema = z
     categoryId: z.string().nullable().optional(),
     date: z.coerce.date().optional(),
     note: z.string().nullable().optional(),
+    debtKind: z
+      .enum(['lend', 'borrow', 'payment_received', 'payment_made'])
+      .nullable()
+      .optional(),
     splits: z.array(splitSchema).nullable().optional(),
     installment: installmentUpdateSchema,
   })
@@ -137,6 +141,7 @@ export async function createTransaction(
       categoryId: values.categoryId ?? null,
       date,
       note: values.note ?? null,
+      debtKind: values.debtKind ?? null,
     });
 
     if (values.splits?.length) {
@@ -232,6 +237,8 @@ export async function updateTransaction(
         categoryId: values.type === 'transfer' ? null : (values.categoryId ?? null),
         date,
         note: values.note ?? null,
+        // Form bu alanı göndermediyse borç hareketinin niyeti korunur.
+        debtKind: values.debtKind === undefined ? current.debtKind : (values.debtKind ?? null),
         updatedAt: now,
       })
       .where(eq(transactions.id, id));

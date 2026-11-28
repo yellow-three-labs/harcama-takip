@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { AppDatabase } from '../client';
@@ -14,9 +14,10 @@ import { purgeTransactionRows } from './transactions';
 
 export const accountInputSchema = z
   .object({
-    name: z.string().min(1, 'Hesap adı zorunludur').max(60),
-    type: z.enum(['cash', 'bank', 'credit_card']),
+    name: z.string().trim().min(1, 'Hesap adı zorunludur').max(60),
+    type: z.enum(['cash', 'bank', 'credit_card', 'person']),
     openingBalanceMinor: z.number().int().default(0),
+    note: z.string().max(240).nullable().optional(),
     statementDay: z.number().int().min(1, 'Kesim günü 1-31 arasında olmalıdır').max(31).nullable().optional(),
     dueDay: z.number().int().min(1, 'Son ödeme günü 1-31 arasında olmalıdır').max(31).nullable().optional(),
     creditLimitMinor: z.number().int().positive('Kredi limiti sıfırdan büyük olmalıdır').nullable().optional(),
@@ -33,13 +34,75 @@ export const accountInputSchema = z
       context.addIssue({ code: 'custom', message: 'Kredi limiti zorunludur', path: ['creditLimitMinor'] });
     }
   })
-  .transform((value) =>
-    value.type === 'credit_card'
-      ? value
-      : { ...value, statementDay: null, dueDay: null, creditLimitMinor: null },
-  );
+  .transform((value) => ({
+    ...value,
+    note: value.note ?? null,
+    statementDay: value.type === 'credit_card' ? (value.statementDay ?? null) : null,
+    dueDay: value.type === 'credit_card' ? (value.dueDay ?? null) : null,
+    creditLimitMinor: value.type === 'credit_card' ? (value.creditLimitMinor ?? null) : null,
+  }));
 
 export type AccountInput = z.input<typeof accountInputSchema>;
+
+/** Kişi hesapları borç ekranı dışındaki hesap seçicilerinde görünmez. */
+export function selectableAccountsQuery(db: AppDatabase) {
+  return db
+    .select()
+    .from(accounts)
+    .where(and(isNull(accounts.deletedAt), ne(accounts.type, 'person')))
+    .orderBy(accounts.createdAt);
+}
+
+/** Özet ve Hesaplar ekranındaki aktif para hesapları. */
+export function activeMoneyAccountsQuery(db: AppDatabase) {
+  return db
+    .select()
+    .from(accounts)
+    .where(
+      and(
+        isNull(accounts.deletedAt),
+        eq(accounts.archived, false),
+        ne(accounts.type, 'person'),
+      ),
+    )
+    .orderBy(accounts.createdAt);
+}
+
+export function archivedAccountsQuery(db: AppDatabase) {
+  return db
+    .select()
+    .from(accounts)
+    .where(
+      and(isNull(accounts.deletedAt), eq(accounts.archived, true), ne(accounts.type, 'person')),
+    )
+    .orderBy(accounts.createdAt);
+}
+
+/** Borçlar ekranındaki aktif kişi hesapları. */
+export function peopleQuery(db: AppDatabase) {
+  return db
+    .select()
+    .from(accounts)
+    .where(
+      and(isNull(accounts.deletedAt), eq(accounts.archived, false), eq(accounts.type, 'person')),
+    )
+    .orderBy(accounts.createdAt);
+}
+
+export function archivedPeopleQuery(db: AppDatabase) {
+  return db
+    .select()
+    .from(accounts)
+    .where(
+      and(isNull(accounts.deletedAt), eq(accounts.archived, true), eq(accounts.type, 'person')),
+    )
+    .orderBy(accounts.createdAt);
+}
+
+/** Kişi arşivden çıkarıldığında Borçlar ekranına yeniden döner. */
+export function isPersonAccount(account: Pick<Account, 'type'>): boolean {
+  return account.type === 'person';
+}
 
 export async function createAccount(db: AppDatabase, input: AccountInput): Promise<Account> {
   const values = accountInputSchema.parse(input);

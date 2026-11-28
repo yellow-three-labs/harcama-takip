@@ -39,6 +39,7 @@ const TYPE_LABELS = {
   cash: 'Nakit',
   bank: 'Banka',
   credit_card: 'Kredi kartı',
+  person: 'Kişi',
 } as const;
 
 type AccountType = keyof typeof TYPE_LABELS;

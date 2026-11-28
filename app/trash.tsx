@@ -39,6 +39,7 @@ const ACCOUNT_TYPES = {
   cash: 'Nakit',
   bank: 'Banka',
   credit_card: 'Kredi kartı',
+  person: 'Kişi',
 } as const;
 
 function deletedDate(value: Date | string | null): string {

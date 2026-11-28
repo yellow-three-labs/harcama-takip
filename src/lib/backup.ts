@@ -64,9 +64,10 @@ const timestamps = {
 const accountSchema = z.object({
   id,
   name: z.string(),
-  type: z.enum(['cash', 'bank', 'credit_card']),
+  type: z.enum(['cash', 'bank', 'credit_card', 'person']),
   currency: z.string(),
   openingBalanceMinor: minor,
+  note: z.string().nullable().default(null),
   statementDay: minor.nullable(),
   dueDay: minor.nullable(),
   creditLimitMinor: minor.nullable(),
@@ -94,6 +95,10 @@ const transactionSchema = z.object({
   categoryId: z.string().nullable(),
   date: isoDate,
   note: z.string().nullable(),
+  debtKind: z
+    .enum(['lend', 'borrow', 'payment_received', 'payment_made'])
+    .nullable()
+    .default(null),
   installmentPlanId: z.string().nullable(),
   currency: z.string(),
   ...timestamps,

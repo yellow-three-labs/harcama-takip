@@ -19,7 +19,7 @@ const DDL = `
 CREATE TABLE accounts (
   id text PRIMARY KEY NOT NULL, name text NOT NULL, type text NOT NULL,
   currency text DEFAULT 'TRY' NOT NULL, opening_balance_minor integer DEFAULT 0 NOT NULL,
-  statement_day integer, due_day integer, credit_limit_minor integer,
+  note text, statement_day integer, due_day integer, credit_limit_minor integer,
   archived integer DEFAULT false NOT NULL,
   created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer
 );
@@ -31,7 +31,7 @@ CREATE TABLE categories (
 CREATE TABLE transactions (
   id text PRIMARY KEY NOT NULL, type text NOT NULL, account_id text NOT NULL, to_account_id text,
   amount_minor integer NOT NULL, category_id text, date integer NOT NULL, note text,
-  installment_plan_id text, currency text DEFAULT 'TRY' NOT NULL,
+  installment_plan_id text, currency text DEFAULT 'TRY' NOT NULL, debt_kind text,
   created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer,
   FOREIGN KEY (account_id) REFERENCES accounts(id), FOREIGN KEY (category_id) REFERENCES categories(id)
 );
