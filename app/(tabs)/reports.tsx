@@ -1,9 +1,119 @@
-import { Text, View } from 'react-native';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { isNull } from 'drizzle-orm';
+import { format, parseISO } from 'date-fns';
+import { tr } from 'date-fns/locale';
+import { useState } from 'react';
+import { BarChart, PieChart } from 'react-native-gifted-charts';
+import { Dimensions, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-export default function RaporEkrani() {
+import MonthPicker from '@/src/features/common/MonthPicker';
+import {
+  categories as categoriesTable,
+  transactionSplits,
+  transactions as transactionsTable,
+} from '@/src/db/schema';
+import { formatTRY } from '@/src/domain/money';
+import { categoryBreakdown, lastMonthsTotals } from '@/src/domain/reports';
+import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+
+const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#4b5563'];
+const CHART_WIDTH = Math.max(280, Dimensions.get('window').width - 48);
+
+export default function RaporlarEkrani() {
+  const db = useDatabase();
+  const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
+
+  const { data: transactionRows } = useLiveQuery(
+    db.select().from(transactionsTable).where(isNull(transactionsTable.deletedAt)),
+    [db],
+  );
+  const { data: splitRows } = useLiveQuery(
+    db.select().from(transactionSplits).where(isNull(transactionSplits.deletedAt)),
+    [db],
+  );
+  const { data: categoryRows } = useLiveQuery(
+    db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
+    [db],
+  );
+
+  const entries = transactionRows ?? [];
+  const breakdown = categoryBreakdown(entries, splitRows ?? [], month);
+  const categoryNames = new Map((categoryRows ?? []).map((category) => [category.id, category.name]));
+  const pieData = breakdown.map((item, index) => ({
+    value: item.amountMinor / 100,
+    color: COLORS[index % COLORS.length],
+  }));
+
+  const monthly = lastMonthsTotals(entries, month, 6);
+  const barData = monthly.map((item) => ({
+    value: item.incomeMinor / 100,
+    frontColor: '#16a34a',
+    label: format(parseISO(`${item.month}-01`), 'MMM', { locale: tr }),
+    stackData: [{ value: item.expenseMinor / 100, color: '#dc2626' }],
+  }));
+
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Raporlar — sonraki adımda eklenecek.</Text>
-    </View>
+    <ScrollView contentContainerStyle={styles.container}>
+      <MonthPicker month={month} onChange={setMonth} />
+
+      <Text style={styles.heading}>Gider kategorileri</Text>
+      {pieData.length > 0 ? (
+        <PieChart data={pieData} radius={110} showText={false} donut={false} />
+      ) : (
+        <Text style={styles.empty}>Bu ay için gider kaydı yok.</Text>
+      )}
+      {breakdown.map((item, index) => (
+        <View key={item.categoryId ?? 'kategorisiz'} style={styles.categoryRow}>
+          <View style={styles.categoryNameRow}>
+            <View style={[styles.dot, { backgroundColor: COLORS[index % COLORS.length] }]} />
+            <Text style={styles.categoryName}>
+              {item.categoryId ? (categoryNames.get(item.categoryId) ?? 'Kategorisiz') : 'Kategorisiz'}
+            </Text>
+          </View>
+          <Text style={styles.categoryValue}>
+            {formatTRY(item.amountMinor)} · %{item.percentage.toFixed(2)}
+          </Text>
+        </View>
+      ))}
+
+      <Text style={styles.heading}>Son 6 ay</Text>
+      <View style={styles.legend}>
+        <Text style={styles.legendText}>■ Gelir</Text>
+        <Text style={[styles.legendText, styles.expense]}>■ Gider</Text>
+      </View>
+      <BarChart
+        data={barData}
+        width={CHART_WIDTH}
+        height={220}
+        barWidth={22}
+        spacing={28}
+        roundedTop
+        xAxisLabelTextStyle={styles.axisLabel}
+        yAxisTextStyle={styles.axisLabel}
+        formatYLabel={(value) => `${Math.round(Number(value))}`}
+      />
+    </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: { padding: 16, gap: 10, backgroundColor: '#ffffff' },
+  heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
+  categoryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  categoryNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  categoryName: { fontSize: 14 },
+  categoryValue: { fontSize: 14, fontWeight: '600' },
+  legend: { flexDirection: 'row', gap: 16 },
+  legendText: { color: '#16a34a', fontWeight: '600' },
+  expense: { color: '#dc2626' },
+  axisLabel: { fontSize: 10, color: '#6b7280' },
+  empty: { color: '#6b7280', fontStyle: 'italic' },
+});
