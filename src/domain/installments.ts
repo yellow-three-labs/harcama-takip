@@ -39,6 +39,28 @@ function statementDate(year: number, monthIndex: number, day: number): Date {
   return setDate(firstOfMonth, Math.min(day, getDaysInMonth(firstOfMonth)));
 }
 
+/**
+ * Kesim günü veya öncesi → o ayın kesimi, sonrası → sonraki ayın kesimi.
+ * Ayda o gün yoksa (örneğin 31 + şubat) ayın son günü kullanılır.
+ * Taksit planı ve kart ekstresi aynı kuralı kullansın diye dışa açıldı.
+ */
+export function statementDateFor(date: Date | string, statementDay: number): Date {
+  if (!Number.isSafeInteger(statementDay) || statementDay < 1 || statementDay > 31) {
+    throw new TypeError(`Kesim günü 1-31 arasında olmalıdır: ${statementDay}`);
+  }
+
+  const parsed = typeof date === 'string' ? parseISO(date) : date;
+  if (!(parsed instanceof Date) || !isValid(parsed)) {
+    throw new TypeError(`Geçersiz tarih: ${String(date)}`);
+  }
+
+  const month = new Date(parsed.getFullYear(), parsed.getMonth(), 1);
+  if (parsed.getDate() > statementDay) {
+    month.setMonth(month.getMonth() + 1);
+  }
+  return statementDate(month.getFullYear(), month.getMonth(), statementDay);
+}
+
 /** Bölünmeyen kuruş artığının tamamı ilk taksite eklenir; toplam korunur. */
 function splitEvenly(totalMinor: number, count: number): number[] {
   assertMinor(totalMinor);
@@ -71,10 +93,7 @@ export function buildInstallmentSchedule(input: InstallmentInput): InstallmentIt
   }
 
   const purchaseDate = toPurchaseDate(input.purchaseDate);
-  const firstMonth = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth(), 1);
-  if (purchaseDate.getDate() > statementDay) {
-    firstMonth.setMonth(firstMonth.getMonth() + 1);
-  }
+  const firstStatementDate = statementDateFor(purchaseDate, statementDay);
 
   const principals = splitEvenly(totalMinor, count);
   const interests = splitEvenly(interestMinor, count);
@@ -86,8 +105,8 @@ export function buildInstallmentSchedule(input: InstallmentInput): InstallmentIt
     amountMinor,
     interestMinor: interests[index],
     statementDate: statementDate(
-      firstMonth.getFullYear(),
-      firstMonth.getMonth() + index,
+      firstStatementDate.getFullYear(),
+      firstStatementDate.getMonth() + index,
       statementDay,
     ),
   }));

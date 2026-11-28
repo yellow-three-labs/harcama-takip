@@ -3,6 +3,7 @@ import { format, parseISO } from 'date-fns';
 import {
   buildInstallmentSchedule,
   cancelInstallmentPlan,
+  statementDateFor,
   type InstallmentInput,
 } from '../installments';
 
@@ -133,6 +134,29 @@ describe('buildInstallmentSchedule — plan 6. bölüm senaryoları', () => {
   it('sıfır tutarı ve geçersiz tarihi reddeder', () => {
     expect(() => buildInstallmentSchedule({ ...base, totalMinor: 0 })).toThrow(/pozitif/);
     expect(() => buildInstallmentSchedule({ ...base, purchaseDate: 'gecersiz' })).toThrow(/tarih/);
+  });
+});
+
+describe('statementDateFor — ortak kesim tarihi kuralı', () => {
+  it('kesim günü veya öncesindeki tarih o ayın kesimini döndürür', () => {
+    expect(format(statementDateFor('2026-01-14', 15), 'yyyy-MM-dd')).toBe('2026-01-15');
+    expect(format(statementDateFor('2026-01-15', 15), 'yyyy-MM-dd')).toBe('2026-01-15');
+  });
+
+  it('kesim günü geçtiyse sonraki ayın kesimini döndürür', () => {
+    expect(format(statementDateFor('2026-01-16', 15), 'yyyy-MM-dd')).toBe('2026-02-15');
+    expect(format(statementDateFor('2026-12-20', 15), 'yyyy-MM-dd')).toBe('2027-01-15');
+  });
+
+  it('ayda olmayan kesim gününü ayın son gününe çeker', () => {
+    expect(format(statementDateFor('2026-02-10', 31), 'yyyy-MM-dd')).toBe('2026-02-28');
+    expect(format(statementDateFor('2028-02-10', 31), 'yyyy-MM-dd')).toBe('2028-02-29');
+  });
+
+  it('geçersiz kesim gününü ve geçersiz tarihi reddeder', () => {
+    expect(() => statementDateFor('2026-01-10', 0)).toThrow(/kesim günü/i);
+    expect(() => statementDateFor('2026-01-10', 32)).toThrow(/kesim günü/i);
+    expect(() => statementDateFor('gecersiz', 15)).toThrow(/tarih/i);
   });
 });
 
