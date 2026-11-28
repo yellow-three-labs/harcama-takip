@@ -7,6 +7,7 @@ const TAB_ICONS = {
   transactions: 'list-outline',
   accounts: 'wallet-outline',
   reports: 'pie-chart-outline',
+  borclar: 'people-outline',
 } as const;
 
 function tabBarIcon(name: keyof typeof TAB_ICONS) {
@@ -41,6 +42,10 @@ export default function TabLayout() {
       <Tabs.Screen
         name="reports"
         options={{ title: 'Raporlar', tabBarIcon: tabBarIcon('reports') }}
+      />
+      <Tabs.Screen
+        name="borclar"
+        options={{ title: 'Borçlar', tabBarIcon: tabBarIcon('borclar') }}
       />
     </Tabs>
   );
