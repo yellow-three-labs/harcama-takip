@@ -31,7 +31,7 @@ const transactionRow = {
   categoryId: 'cat-1',
   date: new Date(2026, 0, 10),
   note: 'eski not',
-  installmentPlanId: null,
+  installmentPlanId: null as string | null,
   deletedAt: null,
 };
 
