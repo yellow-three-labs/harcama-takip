@@ -30,6 +30,14 @@ import { toUserMessage } from '@/src/lib/errors';
 
 type Group = { date: string; label: string; items: typeof transactionsTable.$inferSelect[] };
 
+/** Kategorisiz bölünmüş işlemlerde alt kalem kategorileri başlık olur. */
+function splitCategoryTitle(names: readonly string[]): string {
+  if (names.length === 0) return 'Kategorisiz';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} + ${names[1]}`;
+  return `${names[0]} + ${names.length - 1} kategori`;
+}
+
 export default function IslemlerEkrani() {
   const db = useDatabase();
   const router = useRouter();
@@ -66,10 +74,19 @@ export default function IslemlerEkrani() {
     () => new Map((planRows ?? []).map((plan) => [plan.id, plan])),
     [planRows],
   );
-  const splitIds = useMemo(
-    () => new Set((splitRows ?? []).map((split) => split.transactionId)),
-    [splitRows],
-  );
+  const splitCategories = useMemo(() => {
+    const byTransaction = new Map<string, string[]>();
+    for (const split of splitRows ?? []) {
+      if (split.deletedAt) continue;
+      const name = split.categoryId
+        ? (categoryName.get(split.categoryId) ?? 'Kategorisiz')
+        : 'Kategorisiz';
+      const names = byTransaction.get(split.transactionId) ?? [];
+      if (!names.includes(name)) names.push(name);
+      byTransaction.set(split.transactionId, names);
+    }
+    return byTransaction;
+  }, [splitRows, categoryName]);
 
   const groups = useMemo<Group[]>(() => {
     const matching = (transactionRows ?? [])
@@ -150,9 +167,12 @@ export default function IslemlerEkrani() {
               const target = transaction.toAccountId
                 ? (accountName.get(transaction.toAccountId) ?? 'Bilinmeyen hesap')
                 : null;
+              const splitNames = splitCategories.get(transaction.id) ?? [];
               const category = isTransfer
                 ? `${source} → ${target ?? '?'}`
-                : (categoryName.get(transaction.categoryId ?? '') ?? 'Kategorisiz');
+                : transaction.categoryId
+                  ? (categoryName.get(transaction.categoryId) ?? 'Kategorisiz')
+                  : splitCategoryTitle(splitNames);
 
               return (
                 <Pressable
@@ -165,7 +185,7 @@ export default function IslemlerEkrani() {
                     <Text style={styles.meta}>
                       {isTransfer ? 'Transfer' : source}
                       {plan ? ` · ${plan.count} taksit` : ''}
-                      {splitIds.has(transaction.id) ? ' · Bölünmüş' : ''}
+                      {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
                     </Text>
                     {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
                   </View>
