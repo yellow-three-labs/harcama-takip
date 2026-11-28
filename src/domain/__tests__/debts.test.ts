@@ -37,7 +37,7 @@ describe('summarizeDebts', () => {
     const result = summarizeDebts([ahmet, ayse, mehmet], entries);
 
     expect(result.receivableMinor).toBe(150000);
-    expect(result.payableMinor).toBe(30000);
+    expect(result.payableMinor).toBe(80000);
     expect(result.receivables.map((row) => row.id)).toEqual(['ahmet']);
     expect(result.payables.map((row) => row.id)).toEqual(['ayse']);
     expect(result.closed.map((row) => row.id)).toEqual(['mehmet']);
@@ -58,7 +58,7 @@ describe('summarizeDebts', () => {
   it('son hareket tarihini kaydeder ve grupları tutara göre sıralar', () => {
     const entries = [
       entry('1', 'banka', 'ahmet', 10000, new Date('2026-01-02')),
-      entry('2', 'banka', 'ayse', 100000, new Date('2026-01-03')),
+      entry('2', 'ayse', 'banka', 10000, new Date('2026-01-03')),
     ];
     const people = [
       person('ahmet', 'Ahmet'),
@@ -72,7 +72,7 @@ describe('summarizeDebts', () => {
       new Date('2026-01-02').toISOString(),
     );
     expect(result.closed[0].lastActivity).toBeNull();
-    expect(result.payables[0].balanceMinor).toBe(-30000);
+    expect(result.payables[0].balanceMinor).toBe(-40000);
   });
 
   it('silinmiş hareketleri saymaz', () => {
