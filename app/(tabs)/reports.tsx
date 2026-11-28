@@ -16,9 +16,11 @@ import { formatPercentTR } from '@/src/domain/format';
 import { formatCompactTRY, formatTRY } from '@/src/domain/money';
 import { categoryBreakdown, lastMonthsTotals } from '@/src/domain/reports';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { getBarLayout, getChartWidth, Y_AXIS_WIDTH } from '@/src/features/reports/barLayout';
 
 const COLORS = ['#2563eb', '#dc2626', '#16a34a', '#f59e0b', '#7c3aed', '#0891b2', '#db2777', '#4b5563'];
-const CHART_WIDTH = Math.max(280, Dimensions.get('window').width - 48);
+const CHART_WIDTH = getChartWidth(Dimensions.get('window').width);
+const BAR_LAYOUT = getBarLayout(CHART_WIDTH);
 
 export default function RaporlarEkrani() {
   const db = useDatabase();
@@ -58,8 +60,12 @@ export default function RaporlarEkrani() {
   const barData = monthly.flatMap((item) => {
     const label = format(parseISO(`${item.month}-01`), 'MMM', { locale: tr });
     return [
-      { value: item.incomeMinor / 100, frontColor: '#16a34a', label, spacing: 2 },
-      { value: item.expenseMinor / 100, frontColor: '#dc2626' },
+      { value: item.incomeMinor / 100, frontColor: '#16a34a', label },
+      {
+        value: item.expenseMinor / 100,
+        frontColor: '#dc2626',
+        spacing: BAR_LAYOUT.monthSpacing,
+      },
     ];
   });
 
@@ -95,10 +101,15 @@ export default function RaporlarEkrani() {
       {hasMonthlyData ? (
         <BarChart
           data={barData}
-          width={CHART_WIDTH}
+          width={BAR_LAYOUT.chartWidth}
           height={220}
-          barWidth={22}
-          spacing={28}
+          barWidth={BAR_LAYOUT.barWidth}
+          spacing={BAR_LAYOUT.pairSpacing}
+          initialSpacing={BAR_LAYOUT.pairSpacing}
+          endSpacing={BAR_LAYOUT.pairSpacing}
+          labelWidth={BAR_LAYOUT.labelWidth}
+          yAxisLabelWidth={Y_AXIS_WIDTH}
+          disableScroll
           maxValue={maxValue}
           noOfSections={4}
           roundedTop
