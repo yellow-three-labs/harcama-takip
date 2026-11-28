@@ -1,0 +1,185 @@
+import { parseBackup, serializeBackup, type BackupData } from '../backup';
+
+const EXPORTED_AT = new Date('2026-01-15T10:30:00.000Z');
+
+const backupData: BackupData = {
+  accounts: [
+    {
+      id: 'acc-1',
+      name: 'Nakit',
+      type: 'cash',
+      currency: 'TRY',
+      openingBalanceMinor: 125075,
+      statementDay: null,
+      dueDay: null,
+      creditLimitMinor: null,
+      archived: false,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+      deletedAt: null,
+    },
+  ],
+  categories: [
+    {
+      id: 'cat-1',
+      name: 'Market',
+      kind: 'expense',
+      parentId: null,
+      icon: 'cart',
+      color: '#ff0000',
+      currency: 'TRY',
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      deletedAt: null,
+    },
+  ],
+  transactions: [
+    {
+      id: 'txn-1',
+      type: 'expense',
+      accountId: 'acc-1',
+      toAccountId: null,
+      amountMinor: 125075,
+      categoryId: 'cat-1',
+      date: new Date('2026-01-05T12:00:00.000Z'),
+      note: 'Haftalık alışveriş',
+      installmentPlanId: null,
+      currency: 'TRY',
+      createdAt: new Date('2026-01-05T12:00:00.000Z'),
+      updatedAt: new Date('2026-01-05T12:00:00.000Z'),
+      deletedAt: null,
+    },
+  ],
+  transactionSplits: [
+    {
+      id: 'split-1',
+      transactionId: 'txn-1',
+      categoryId: 'cat-1',
+      amountMinor: 125075,
+      note: null,
+      currency: 'TRY',
+      createdAt: new Date('2026-01-05T12:00:00.000Z'),
+      updatedAt: new Date('2026-01-05T12:00:00.000Z'),
+      deletedAt: null,
+    },
+  ],
+  installmentPlans: [
+    {
+      id: 'plan-1',
+      accountId: 'acc-1',
+      totalMinor: 300000,
+      count: 3,
+      interestMinor: 1500,
+      firstStatementDate: new Date('2026-02-01T00:00:00.000Z'),
+      currency: 'TRY',
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      deletedAt: null,
+    },
+  ],
+  installmentItems: [
+    {
+      id: 'item-1',
+      planId: 'plan-1',
+      seq: 1,
+      amountMinor: 100000,
+      interestMinor: 500,
+      statementDate: new Date('2026-02-01T00:00:00.000Z'),
+      currency: 'TRY',
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      deletedAt: null,
+    },
+  ],
+};
+
+const emptyBackup: BackupData = {
+  accounts: [],
+  categories: [],
+  transactions: [],
+  transactionSplits: [],
+  installmentPlans: [],
+  installmentItems: [],
+};
+
+describe('serializeBackup', () => {
+  it('sabit dışa aktarma tarihiyle meta veriyi ve ISO tarihlerini üretir', () => {
+    const snapshot = serializeBackup(backupData, EXPORTED_AT);
+
+    expect(snapshot.format).toBe('harcama-takip-backup');
+    expect(snapshot.version).toBe(1);
+    expect(snapshot.exportedAt).toBe('2026-01-15T10:30:00.000Z');
+    expect(snapshot.accounts[0].createdAt).toBe('2026-01-01T00:00:00.000Z');
+    expect(snapshot.accounts[0].deletedAt).toBeNull();
+    expect(snapshot.transactions[0].date).toBe('2026-01-05T12:00:00.000Z');
+    expect(snapshot.installmentPlans[0].firstStatementDate).toBe('2026-02-01T00:00:00.000Z');
+    expect(snapshot.installmentItems[0].statementDate).toBe('2026-02-01T00:00:00.000Z');
+  });
+
+  it('boş listeleri korur', () => {
+    const snapshot = serializeBackup(emptyBackup, EXPORTED_AT);
+
+    expect(snapshot.accounts).toEqual([]);
+    expect(snapshot.transactions).toEqual([]);
+    expect(snapshot.installmentItems).toEqual([]);
+  });
+});
+
+describe('parseBackup', () => {
+  it('serialize sonucunu değiştirmeden geri döndürür (gidiş-dönüş)', () => {
+    const snapshot = serializeBackup(backupData, EXPORTED_AT);
+
+    expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it('boş listeli yedeği doğrular', () => {
+    const snapshot = serializeBackup(emptyBackup, EXPORTED_AT);
+
+    expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it('bozuk JSON için Türkçe hata fırlatır', () => {
+    expect(() => parseBackup('{ bozuk')).toThrow(/JSON/);
+  });
+
+  it('eksik alanı olan yedeği reddeder', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      transactions: Record<string, unknown>[];
+    };
+    delete snapshot.transactions[0].amountMinor;
+
+    expect(() => parseBackup(JSON.stringify(snapshot))).toThrow(/Geçersiz yedek verisi/);
+  });
+
+  it('bilinmeyen format için açıklayıcı hata fırlatır', () => {
+    const snapshot = serializeBackup(backupData, EXPORTED_AT);
+
+    expect(() => parseBackup(JSON.stringify({ ...snapshot, format: 'baska-arac' }))).toThrow(
+      'Bilinmeyen yedek formatı: baska-arac',
+    );
+  });
+
+  it('desteklenmeyen sürüm için açıklayıcı hata fırlatır', () => {
+    const snapshot = serializeBackup(backupData, EXPORTED_AT);
+
+    expect(() => parseBackup(JSON.stringify({ ...snapshot, version: 2 }))).toThrow(
+      'Desteklenmeyen yedek sürümü: 2',
+    );
+  });
+
+  it('geçersiz enum, tarih ve kuruş değerlerini reddeder', () => {
+    const snapshot = serializeBackup(backupData, EXPORTED_AT);
+
+    const invalidType = { ...snapshot, transactions: [{ ...snapshot.transactions[0], type: 'bogus' }] };
+    expect(() => parseBackup(JSON.stringify(invalidType))).toThrow(/Geçersiz yedek verisi/);
+
+    const invalidDate = { ...snapshot, exportedAt: 'yarın' };
+    expect(() => parseBackup(JSON.stringify(invalidDate))).toThrow(/Geçersiz yedek verisi/);
+
+    const invalidMinor = {
+      ...snapshot,
+      transactions: [{ ...snapshot.transactions[0], amountMinor: 12.5 }],
+    };
+    expect(() => parseBackup(JSON.stringify(invalidMinor))).toThrow(/Geçersiz yedek verisi/);
+  });
+});
