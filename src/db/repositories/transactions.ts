@@ -1,10 +1,11 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { buildInstallmentSchedule } from '../../domain/installments';
+import { buildInstallmentSchedule, type InstallmentItem } from '../../domain/installments';
 import { validateSplits } from '../../domain/splits';
 import type { AppDatabase } from '../client';
 import {
+  accounts,
   installmentItems,
   installmentPlans,
   transactionSplits,
@@ -22,7 +23,6 @@ const splitSchema = z.object({
 const installmentSchema = z.object({
   count: z.number().int().min(1).max(60),
   interestMinor: z.number().int().nonnegative().default(0),
-  statementDay: z.number().int().min(1).max(31),
 });
 
 export const transactionInputSchema = z
@@ -51,6 +51,9 @@ export const transactionInputSchema = z
         context.addIssue({ code: 'custom', message: 'Alt kalemlerin toplamı ana tutara eşit olmalıdır' });
       }
     }
+    if (value.installment && value.type !== 'expense') {
+      context.addIssue({ code: 'custom', message: 'Taksitli işlem yalnızca gider olabilir' });
+    }
   });
 
 export type TransactionInput = z.input<typeof transactionInputSchema>;
@@ -72,6 +75,25 @@ function assertSplitTotal(sqlite: AppDatabase['$client'], transactionId: string)
   }
 }
 
+/** Kesim gününün tek doğruluk kaynağı hesaptır; girdiden alınmaz. */
+async function getInstallmentStatementDay(db: AppDatabase, accountId: string): Promise<number> {
+  const [account] = await db
+    .select({ name: accounts.name, type: accounts.type, statementDay: accounts.statementDay })
+    .from(accounts)
+    .where(and(eq(accounts.id, accountId), isNull(accounts.deletedAt)));
+
+  if (!account) {
+    throw new Error(`Taksitli işlem için hesap bulunamadı: ${accountId}`);
+  }
+  if (account.type !== 'credit_card') {
+    throw new Error(`Taksitli işlem yalnızca kredi kartı hesabında oluşturulabilir: ${account.name}`);
+  }
+  if (account.statementDay == null) {
+    throw new Error(`Taksitli işlem için "${account.name}" hesabının kesim günü tanımlı olmalıdır`);
+  }
+  return account.statementDay;
+}
+
 /**
  * Taksitli/split'li işlem tek SQLite transaction'ında yazılır; biri başarısız olursa hiçbiri kalmaz.
  */
@@ -82,6 +104,15 @@ export async function createTransaction(
   const values = transactionInputSchema.parse(input);
   const id = newId();
   const date = values.date ?? new Date();
+  const schedule: InstallmentItem[] | null = values.installment
+    ? buildInstallmentSchedule({
+        totalMinor: values.amountMinor,
+        count: values.installment.count,
+        interestMinor: values.installment.interestMinor,
+        statementDay: await getInstallmentStatementDay(db, values.accountId),
+        purchaseDate: date,
+      })
+    : null;
 
   await db.$client.withTransactionAsync(async () => {
     await db.insert(transactions).values({
@@ -112,14 +143,7 @@ export async function createTransaction(
       assertSplitTotal(db.$client, id);
     }
 
-    if (values.installment) {
-      const schedule = buildInstallmentSchedule({
-        totalMinor: values.amountMinor,
-        count: values.installment.count,
-        interestMinor: values.installment.interestMinor,
-        statementDay: values.installment.statementDay,
-        purchaseDate: date,
-      });
+    if (values.installment && schedule) {
       const planId = newId();
       await db.insert(installmentPlans).values({
         id: planId,
