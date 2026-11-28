@@ -3,6 +3,7 @@ import { format, parseISO } from 'date-fns';
 import {
   buildInstallmentSchedule,
   cancelInstallmentPlan,
+  installmentDisplay,
   statementDateFor,
   type InstallmentInput,
 } from '../installments';
@@ -186,5 +187,43 @@ describe('cancelInstallmentPlan', () => {
   it('ödenmemiş taksit sayısı geçersizse hata fırlatır', () => {
     expect(() => cancelInstallmentPlan(schedule, -1)).toThrow();
     expect(() => cancelInstallmentPlan(schedule, 1.5)).toThrow();
+  });
+});
+
+describe('installmentDisplay — liste satırındaki taksit özeti', () => {
+  const itemsOf = (input: InstallmentInput, cancelAfter?: number) => {
+    const schedule = buildInstallmentSchedule(input);
+    return [...schedule, ...(cancelAfter == null ? [] : cancelInstallmentPlan(schedule, cancelAfter))];
+  };
+
+  it('eşit taksitlerde tutarı ve taksit sayısını verir', () => {
+    expect(
+      installmentDisplay(itemsOf({ ...base, purchaseDate: '2026-11-10' }), { count: 6 }),
+    ).toEqual({ amountMinor: 100000, count: 6, hasInterest: false });
+  });
+
+  it('kuruş artığı varsa ilk taksiti değil çoğunluk tutarını gösterir', () => {
+    expect(
+      installmentDisplay(itemsOf({ ...base, totalMinor: 600000, count: 7 }), { count: 7 }),
+    ).toEqual({ amountMinor: 85714, count: 7, hasInterest: false });
+  });
+
+  it('vade farkı varsa işaretler', () => {
+    expect(
+      installmentDisplay(
+        itemsOf({ ...base, totalMinor: 300000, count: 3, interestMinor: 12000 }),
+        { count: 3, interestMinor: 12000 },
+      ),
+    ).toEqual({ amountMinor: 100000, count: 3, hasInterest: true });
+  });
+
+  it('iptal ters kayıtları çoğunluk tutarını ve taksit sayısını bozmaz', () => {
+    expect(
+      installmentDisplay(itemsOf({ ...base, purchaseDate: '2026-11-10' }, 3), { count: 6 }),
+    ).toEqual({ amountMinor: 100000, count: 6, hasInterest: false });
+  });
+
+  it('kalem yoksa özet döndürmez', () => {
+    expect(installmentDisplay([], { count: 6 })).toBeNull();
   });
 });

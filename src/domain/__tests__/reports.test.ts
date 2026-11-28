@@ -1,7 +1,10 @@
+import { buildInstallmentSchedule, cancelInstallmentPlan } from '../installments';
 import {
   categoryBreakdown,
+  expandInstallments,
   lastMonthsTotals,
   monthlyTotals,
+  type InstallmentReportItem,
   type SplitEntry,
 } from '../reports';
 import type { LedgerEntry } from '../types';
@@ -48,7 +51,11 @@ describe('monthlyTotals', () => {
   });
 });
 
-type ReportEntry = LedgerEntry & { id?: string | null; categoryId?: string | null };
+type ReportEntry = LedgerEntry & {
+  id?: string | null;
+  categoryId?: string | null;
+  installmentPlanId?: string | null;
+};
 
 const reportEntry = (
   partial: Partial<ReportEntry> & Pick<ReportEntry, 'type' | 'amountMinor'>,
@@ -209,5 +216,182 @@ describe('lastMonthsTotals', () => {
     for (const count of [0, -1, 1.5, Number.NaN, '3' as unknown as number]) {
       expect(() => lastMonthsTotals([], '2026-11', count)).toThrow(/tamsayı/);
     }
+  });
+});
+
+function planItems(
+  planId: string,
+  schedule: readonly {
+    amountMinor: number;
+    interestMinor: number;
+    statementDate: Date;
+  }[],
+): InstallmentReportItem[] {
+  return schedule.map((item) => ({
+    planId,
+    amountMinor: item.amountMinor,
+    interestMinor: item.interestMinor,
+    statementDate: item.statementDate,
+    deletedAt: null,
+  }));
+}
+
+const scheduleFor = (
+  purchaseDate: string,
+  count: number,
+  interestMinor = 0,
+  totalMinor = 600000,
+) =>
+  buildInstallmentSchedule({
+    totalMinor,
+    count,
+    interestMinor,
+    purchaseDate,
+    statementDay: 15,
+  });
+
+const installmentPurchase = (date: string, planId = 'plan-1'): ReportEntry =>
+  reportEntry({
+    id: `islem-${planId}`,
+    type: 'expense',
+    amountMinor: 600000,
+    categoryId: 'alisveris',
+    date,
+    installmentPlanId: planId,
+  });
+
+describe('expandInstallments', () => {
+  it('taksitli işlemi kesim tarihli kalemlere böler, diğer işlemleri korur', () => {
+    const schedule = scheduleFor('2026-11-10', 2);
+    const plain = reportEntry({ id: 't2', type: 'expense', amountMinor: 25000, date: '2026-11-11' });
+    const rows = expandInstallments(
+      [installmentPurchase('2026-11-10'), plain],
+      planItems('plan-1', schedule),
+    );
+
+    expect(rows).toHaveLength(3);
+    expect(rows.filter((row) => row.fromInstallment).map((row) => row.date)).toEqual([
+      new Date(2026, 10, 15),
+      new Date(2026, 11, 15),
+    ]);
+    expect(rows.filter((row) => row.fromInstallment).map((row) => row.amountMinor)).toEqual([
+      300000, 300000,
+    ]);
+    expect(rows.find((row) => !row.fromInstallment)?.categoryId).toBeNull();
+  });
+
+  it('silinmiş işlemin ve silinmiş kalemin kalemlerini dışarıda bırakır', () => {
+    const schedule = scheduleFor('2026-11-10', 2);
+    const items = planItems('plan-1', schedule);
+    items[1].deletedAt = '2026-11-30';
+
+    expect(
+      expandInstallments(
+        [reportEntry({ ...installmentPurchase('2026-11-10'), deletedAt: '2026-12-01' })],
+        items,
+      ),
+    ).toEqual([]);
+    expect(expandInstallments([installmentPurchase('2026-11-10')], items)).toHaveLength(1);
+  });
+
+  it('geçersiz kesim tarihini reddeder', () => {
+    expect(() =>
+      expandInstallments([installmentPurchase('2026-11-10')], [
+        {
+          planId: 'plan-1',
+          amountMinor: 100000,
+          interestMinor: 0,
+          statementDate: 'gecersiz',
+        },
+      ]),
+    ).toThrow(/tarih/);
+  });
+});
+
+describe('taksitli gider raporları', () => {
+  it('6.000 TL / 6 taksit: Kasım dahil altı aya 1.000 TL yazılır, ana tarihe yazılmaz', () => {
+    const transactions = [installmentPurchase('2026-11-10')];
+    const items = planItems('plan-1', scheduleFor('2026-11-10', 6));
+
+    expect(monthlyTotals(transactions, '2026-11', items)).toEqual({
+      incomeMinor: 0,
+      expenseMinor: 100000,
+    });
+    expect(lastMonthsTotals(transactions, '2027-04', 6, items)).toEqual([
+      { month: '2026-11', incomeMinor: 0, expenseMinor: 100000 },
+      { month: '2026-12', incomeMinor: 0, expenseMinor: 100000 },
+      { month: '2027-01', incomeMinor: 0, expenseMinor: 100000 },
+      { month: '2027-02', incomeMinor: 0, expenseMinor: 100000 },
+      { month: '2027-03', incomeMinor: 0, expenseMinor: 100000 },
+      { month: '2027-04', incomeMinor: 0, expenseMinor: 100000 },
+    ]);
+  });
+
+  it('kesim gününden sonraki alışverişte ilk taksit gelecek aya düşer', () => {
+    const transactions = [installmentPurchase('2026-11-20')];
+    const items = planItems('plan-1', scheduleFor('2026-11-20', 6));
+
+    expect(monthlyTotals(transactions, '2026-11', items)).toEqual({
+      incomeMinor: 0,
+      expenseMinor: 0,
+    });
+    expect(monthlyTotals(transactions, '2026-12', items)).toEqual({
+      incomeMinor: 0,
+      expenseMinor: 100000,
+    });
+  });
+
+  it('vade farkı her ayın taksitine eklenir', () => {
+    const transactions = [installmentPurchase('2026-11-10')];
+    const items = planItems('plan-1', scheduleFor('2026-11-10', 3, 12000, 300000));
+
+    expect(lastMonthsTotals(transactions, '2027-01', 3, items).map((item) => item.expenseMinor)).toEqual(
+      [104000, 104000, 104000],
+    );
+  });
+
+  it('iptal ters kayıtları kalan ayları aynı ayda sıfırlar', () => {
+    const schedule = scheduleFor('2026-11-10', 6);
+    const transactions = [installmentPurchase('2026-11-10')];
+    const items = planItems('plan-1', [...schedule, ...cancelInstallmentPlan(schedule, 3)]);
+
+    expect(lastMonthsTotals(transactions, '2027-04', 6, items).map((item) => item.expenseMinor)).toEqual(
+      [100000, 100000, 100000, 0, 0, 0],
+    );
+    expect(categoryBreakdown(transactions, [], '2027-02', items)).toEqual([]);
+  });
+
+  it('silinmiş işlemin kalemleri sayılmaz, taksitsiz işlemler eskisi gibi sayılır', () => {
+    const items = planItems('plan-1', scheduleFor('2026-11-10', 6));
+    const deleted = reportEntry({
+      ...installmentPurchase('2026-11-10'),
+      deletedAt: '2026-11-30',
+    });
+    const plain = reportEntry({ id: 't2', type: 'expense', amountMinor: 25000, date: '2026-11-11' });
+
+    expect(monthlyTotals([deleted], '2026-11', items)).toEqual({ incomeMinor: 0, expenseMinor: 0 });
+    expect(monthlyTotals([deleted, plain], '2026-11', items)).toEqual({
+      incomeMinor: 0,
+      expenseMinor: 25000,
+    });
+    expect(categoryBreakdown([deleted], [], '2026-11', items)).toEqual([]);
+  });
+
+  it('kategori dağılımında yalnız o ayın taksit kalemi ve ana işlemin kategorisi sayılır', () => {
+    const transactions = [
+      installmentPurchase('2026-11-10'),
+      reportEntry({ id: 't2', type: 'expense', amountMinor: 50000, categoryId: 'market' }),
+    ];
+    // Bölünmüş olsa bile taksit kalemi ana işlemin kategorisini kullanır.
+    const splits = [splitEntry({ transactionId: 'islem-plan-1', categoryId: 'baska', amountMinor: 600000 })];
+    const items = planItems('plan-1', scheduleFor('2026-11-10', 6));
+
+    expect(categoryBreakdown(transactions, splits, '2026-11', items)).toEqual([
+      { categoryId: 'alisveris', amountMinor: 100000, percentage: 66.67 },
+      { categoryId: 'market', amountMinor: 50000, percentage: 33.33 },
+    ]);
+    expect(categoryBreakdown(transactions, splits, '2026-12', items)).toEqual([
+      { categoryId: 'alisveris', amountMinor: 100000, percentage: 100 },
+    ]);
   });
 });
