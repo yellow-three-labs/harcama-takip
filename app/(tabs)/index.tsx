@@ -21,6 +21,7 @@ import { computeBalance } from '@/src/domain/balance';
 import { summarizeDebts } from '@/src/domain/debts';
 import { formatTRY } from '@/src/domain/money';
 import { monthlyTotals } from '@/src/domain/reports';
+import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 
@@ -109,11 +110,7 @@ export default function OzetEkrani() {
                 {formatTRY(computeBalance(account.openingBalanceMinor, entries, account.id))}
               </Text>
               {statement ? (
-                <View style={styles.cardDetails}>
-                  <Text>Bu dönem: {formatTRY(statement.currentPeriodMinor)}</Text>
-                  <Text>Gelecek dönem: {formatTRY(statement.nextPeriodMinor)}</Text>
-                  <Text>Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)}</Text>
-                </View>
+                <CardStatementLines statement={statement} style={styles.cardDetails} />
               ) : null}
             </View>
           );

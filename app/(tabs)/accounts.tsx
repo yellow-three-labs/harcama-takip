@@ -1,8 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isNull } from 'drizzle-orm';
-import { format } from 'date-fns';
-import { tr } from 'date-fns/locale';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -29,6 +27,7 @@ import { transactions as transactionsTable } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { formatTRY, parseTRY } from '@/src/domain/money';
 import { confirmDeleteAccount } from '@/src/features/accounts/confirmDeleteAccount';
+import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
@@ -142,9 +141,6 @@ export default function HesaplarEkrani() {
         const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
         const isCard = account.type === 'credit_card';
         const statement = isCard ? statements.get(account.id) : undefined;
-        const nextStatementLabel = statement
-          ? format(statement.currentStatementDate, 'd MMMM', { locale: tr })
-          : null;
 
         return (
           <View key={account.id} style={styles.account}>
@@ -156,13 +152,7 @@ export default function HesaplarEkrani() {
               <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
               <Text style={styles.balance}>Bakiye: {formatTRY(balance)}</Text>
               {statement ? (
-                <View style={styles.cardDetails}>
-                  <Text>
-                    Sonraki ekstre ({nextStatementLabel}): {formatTRY(statement.currentPeriodMinor)}
-                  </Text>
-                  <Text>Sonraki dönemler: {formatTRY(statement.nextPeriodMinor)}</Text>
-                  <Text>Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)}</Text>
-                </View>
+                <CardStatementLines statement={statement} style={styles.cardDetails} />
               ) : null}
             </Pressable>
             <Pressable
