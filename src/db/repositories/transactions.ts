@@ -1,7 +1,11 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { buildInstallmentSchedule, type InstallmentItem } from '../../domain/installments';
+import {
+  buildInstallmentSchedule,
+  cancelInstallmentPlan as buildInstallmentReversals,
+  type InstallmentItem,
+} from '../../domain/installments';
 import { validateSplits } from '../../domain/splits';
 import type { AppDatabase } from '../client';
 import {
@@ -189,9 +193,82 @@ export async function listTransactions(
     .orderBy(transactions.date);
 }
 
-export async function softDeleteTransaction(db: AppDatabase, id: string): Promise<void> {
-  await db
-    .update(transactions)
-    .set({ deletedAt: new Date() })
-    .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+/**
+ * Plan iptali: geçmiş taksitlere dokunulmaz, kalan taksitler ters kayıtla kapanır.
+ * Ters kayıtlar installment_items tablosuna negatif tutarlarla yazılır.
+ */
+async function cancelPlanForTransaction(
+  db: AppDatabase,
+  transactionId: string,
+  today: Date,
+): Promise<void> {
+  const [transaction] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, transactionId), isNull(transactions.deletedAt)));
+
+  if (!transaction?.installmentPlanId) return;
+
+  const [plan] = await db
+    .select()
+    .from(installmentPlans)
+    .where(and(eq(installmentPlans.id, transaction.installmentPlanId), isNull(installmentPlans.deletedAt)));
+  if (!plan) {
+    throw new Error(`Taksit planı bulunamadı: ${transaction.installmentPlanId}`);
+  }
+
+  const items = await db
+    .select()
+    .from(installmentItems)
+    .where(and(eq(installmentItems.planId, plan.id), isNull(installmentItems.deletedAt)));
+
+  const schedule: InstallmentItem[] = items.map((item) => ({
+    seq: item.seq,
+    amountMinor: item.amountMinor,
+    interestMinor: item.interestMinor,
+    statementDate: item.statementDate,
+  }));
+  const paidCount = items.filter(
+    (item) => item.amountMinor > 0 && new Date(item.statementDate).getTime() <= today.getTime(),
+  ).length;
+  const reversals = buildInstallmentReversals(schedule, paidCount);
+
+  if (reversals.length > 0) {
+    await db.insert(installmentItems).values(
+      reversals.map((item) => ({
+        id: newId(),
+        planId: plan.id,
+        seq: item.seq,
+        amountMinor: item.amountMinor,
+        interestMinor: item.interestMinor,
+        statementDate: item.statementDate,
+      })),
+    );
+  }
+}
+
+/** Tek işlemde taksit planını iptal eder; çağıran transaction içinde kullanılabilir. */
+export async function cancelInstallmentPlanForTransaction(
+  db: AppDatabase,
+  transactionId: string,
+  today: Date = new Date(),
+): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    await cancelPlanForTransaction(db, transactionId, today);
+  });
+}
+
+/** Taksitli işlemler silinirken plan iptali ve tombstone aynı transaction'da yapılır. */
+export async function softDeleteTransaction(
+  db: AppDatabase,
+  id: string,
+  today: Date = new Date(),
+): Promise<void> {
+  await db.$client.withTransactionAsync(async () => {
+    await cancelPlanForTransaction(db, id, today);
+    await db
+      .update(transactions)
+      .set({ deletedAt: today })
+      .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+  });
 }
