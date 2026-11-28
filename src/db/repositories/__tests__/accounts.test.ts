@@ -46,6 +46,21 @@ describe('accountInputSchema — kredi kartı alanları', () => {
   });
 });
 
+describe('accountInputSchema — kişi hesabı', () => {
+  it('kişi hesabını pozitif ve negatif açılış bakiyesiyle kabul eder', () => {
+    expect(
+      accountInputSchema.parse({ name: 'Ahmet', type: 'person', openingBalanceMinor: 150000 }),
+    ).toMatchObject({ type: 'person', openingBalanceMinor: 150000 });
+    expect(
+      accountInputSchema.parse({ name: 'Ayşe', type: 'person', openingBalanceMinor: -30000 }),
+    ).toMatchObject({ type: 'person', openingBalanceMinor: -30000 });
+  });
+
+  it('kişi adı boş bırakılamaz', () => {
+    expect(accountInputSchema.safeParse({ name: '  ', type: 'person' }).success).toBe(false);
+  });
+});
+
 describe('archiveAccount', () => {
   it('işlem varlığında hesabı silmek yerine arşivler', async () => {
     const update = jest.fn(() => ({

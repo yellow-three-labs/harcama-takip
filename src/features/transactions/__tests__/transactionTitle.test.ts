@@ -1,3 +1,4 @@
+import type { DebtMoveKind } from '../../../domain/debts';
 import type { TransactionType } from '../../../domain/types';
 import { buildSplitCategoryNames, transactionTitle } from '../transactionTitle';
 
@@ -6,6 +7,7 @@ function txn(id: string, overrides: Partial<{
   accountId: string;
   toAccountId: string | null;
   categoryId: string | null;
+  debtKind?: DebtMoveKind | null;
 }> = {}) {
   return {
     id,
@@ -56,6 +58,52 @@ describe('transactionTitle', () => {
       new Map(),
     );
     expect(title).toBe('Deneme → Cüzdan');
+  });
+
+  it('borç hareketlerinde kişi adıyla okunur başlık üretir', () => {
+    const names = new Map([
+      ['nakit', 'Deneme'],
+      ['ahmet', 'Ahmet'],
+    ]);
+    const people = new Set(['ahmet']);
+    const cases: Array<[DebtMoveKind, string]> = [
+      ['payment_made', 'Ahmetʼe ödeme yapıldı'],
+      ['lend', 'Ahmetʼe borç verildi'],
+      ['payment_received', 'Ahmetʼten ödeme alındı'],
+      ['borrow', 'Ahmetʼten borç alındı'],
+    ];
+
+    for (const [kind, expected] of cases) {
+      const toPerson = kind === 'lend' || kind === 'payment_made';
+      const title = transactionTitle(
+        txn('1', {
+          type: 'transfer',
+          accountId: toPerson ? 'nakit' : 'ahmet',
+          toAccountId: toPerson ? 'ahmet' : 'nakit',
+          debtKind: kind,
+        }),
+        names,
+        categoryNames,
+        new Map(),
+        people,
+      );
+      expect(title).toBe(expected);
+    }
+  });
+
+  it('borç türü olmayan kişi transferlerinde genel transfer başlığı kalır', () => {
+    expect(
+      transactionTitle(
+        txn('1', { type: 'transfer', accountId: 'nakit', toAccountId: 'ahmet' }),
+        new Map([
+          ['nakit', 'Deneme'],
+          ['ahmet', 'Ahmet'],
+        ]),
+        categoryNames,
+        new Map(),
+        new Set(['ahmet']),
+      ),
+    ).toBe('Deneme → Ahmet');
   });
 
   it('kayıtlı olmayan kategori ve hesaplar için Türkçe varsayılan kullanır', () => {
