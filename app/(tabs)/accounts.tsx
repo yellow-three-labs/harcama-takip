@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { and, eq, isNull } from 'drizzle-orm';
 import { format } from 'date-fns';
@@ -15,7 +16,13 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
-import { accountInputSchema, archiveAccount, createAccount, softDeleteAccount } from '@/src/db/repositories/accounts';
+import {
+  accountInputSchema,
+  archiveAccount,
+  createAccount,
+  softDeleteAccount,
+  unarchiveAccount,
+} from '@/src/db/repositories/accounts';
 import {
   accounts as accountsTable,
   transactions as transactionsTable,
@@ -43,6 +50,7 @@ export default function HesaplarEkrani() {
   const [dueDay, setDueDay] = useState('');
   const [limit, setLimit] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
 
   const { data: accountRows } = useLiveQuery(
     db
@@ -51,11 +59,19 @@ export default function HesaplarEkrani() {
       .where(and(isNull(accountsTable.deletedAt), eq(accountsTable.archived, false))),
     [db],
   );
+  const { data: archivedRows } = useLiveQuery(
+    db
+      .select()
+      .from(accountsTable)
+      .where(and(isNull(accountsTable.deletedAt), eq(accountsTable.archived, true))),
+    [db],
+  );
   const { data: transactionRows } = useLiveQuery(
     db.select().from(transactionsTable).where(isNull(transactionsTable.deletedAt)),
     [db],
   );
   const entries = transactionRows ?? [];
+  const archivedList = archivedRows ?? [];
   const statements = useCardStatements(accountRows ?? []);
 
   async function handleAddAccount() {
@@ -81,6 +97,14 @@ export default function HesaplarEkrani() {
       Alert.alert('Hesap eklenemedi', toUserMessage(cause));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleUnarchive(accountId: string) {
+    try {
+      await unarchiveAccount(db, accountId);
+    } catch (cause) {
+      Alert.alert('Arşivden çıkarılamadı', toUserMessage(cause));
     }
   }
 
@@ -129,29 +153,71 @@ export default function HesaplarEkrani() {
         const statement = isCard ? statements.get(account.id) : undefined;
 
         return (
-          <Pressable
-            key={account.id}
-            onLongPress={() => handleLongPress(account.id, account.name)}
-            delayLongPress={500}
-            style={styles.account}>
-            <Text style={styles.accountName}>{account.name}</Text>
-            <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
-            <Text style={styles.balance}>Bakiye: {formatTRY(balance)}</Text>
-            {statement ? (
-              <View style={styles.cardDetails}>
-                <Text>Bu dönem borç: {formatTRY(statement.currentPeriodMinor)}</Text>
-                <Text>Gelecek dönem: {formatTRY(statement.nextPeriodMinor)}</Text>
-                <Text>
-                  Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)} · Kesim:{' '}
-                  {format(statement.currentStatementDate, 'd MMMM', { locale: tr })}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
+          <View key={account.id} style={styles.account}>
+            <Pressable
+              style={styles.accountInfo}
+              onLongPress={() => handleLongPress(account.id, account.name)}
+              delayLongPress={500}>
+              <Text style={styles.accountName}>{account.name}</Text>
+              <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
+              <Text style={styles.balance}>Bakiye: {formatTRY(balance)}</Text>
+              {statement ? (
+                <View style={styles.cardDetails}>
+                  <Text>Bu dönem borç: {formatTRY(statement.currentPeriodMinor)}</Text>
+                  <Text>Gelecek dönem: {formatTRY(statement.nextPeriodMinor)}</Text>
+                  <Text>
+                    Kullanılabilir limit: {formatTRY(statement.availableLimitMinor)} · Kesim:{' '}
+                    {format(statement.currentStatementDate, 'd MMMM', { locale: tr })}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hesabı sil"
+              hitSlop={8}
+              onPress={() => handleLongPress(account.id, account.name)}
+              style={styles.deleteButton}>
+              <Ionicons name="trash-outline" size={20} color="#b91c1c" />
+            </Pressable>
+          </View>
         );
       })}
       {(accountRows ?? []).length === 0 ? (
         <Text style={styles.empty}>Henüz hesap yok. İlk hesabınızı ekleyin.</Text>
+      ) : null}
+
+      {archivedList.length > 0 ? (
+        <View style={styles.archivedSection}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Arşivlenmiş hesaplar (${archivedList.length})`}
+            onPress={() => setShowArchived((current) => !current)}
+            style={styles.archivedHeader}>
+            <Text style={styles.archivedHeaderText}>
+              Arşivlenmiş hesaplar ({archivedList.length})
+            </Text>
+            <Ionicons
+              name={showArchived ? 'chevron-up-outline' : 'chevron-down-outline'}
+              size={20}
+              color="#6b7280"
+            />
+          </Pressable>
+          {showArchived
+            ? archivedList.map((account) => (
+                <View key={account.id} style={styles.archivedRow}>
+                  <Text style={styles.archivedName}>{account.name}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${account.name} hesabını arşivden çıkar`}
+                    onPress={() => void handleUnarchive(account.id)}
+                    style={styles.unarchiveButton}>
+                    <Text style={styles.unarchiveLabel}>Arşivden çıkar</Text>
+                  </Pressable>
+                </View>
+              ))
+            : null}
+        </View>
       ) : null}
 
       <Text style={styles.heading}>Hesap ekle</Text>
@@ -203,7 +269,10 @@ export default function HesaplarEkrani() {
       ) : (
         <AppButton title="Hesap ekle" primary onPress={() => void handleAddAccount()} />
       )}
-      <Text style={styles.hint}>Hesabı silmek veya arşivlemek için listedeki hesaba uzun basın.</Text>
+      <Text style={styles.hint}>
+        Hesabı silmek veya arşivlemek için satırdaki çöp kutusu simgesine basın; uzun basma da
+        çalışır.
+      </Text>
     </ScrollView>
   );
 }
@@ -211,12 +280,33 @@ export default function HesaplarEkrani() {
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 8, backgroundColor: '#ffffff' },
   heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
-  account: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#e5e7eb', gap: 2 },
+  account: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e5e7eb',
+    gap: 8,
+  },
+  accountInfo: { flex: 1, gap: 2 },
+  deleteButton: { padding: 6 },
   accountName: { fontSize: 15, fontWeight: '600' },
   accountType: { fontSize: 12, color: '#6b7280' },
   balance: { fontSize: 14 },
   cardDetails: { paddingVertical: 4, gap: 2 },
   empty: { color: '#6b7280', fontStyle: 'italic' },
+  archivedSection: { marginTop: 12, borderRadius: 10, backgroundColor: '#f9fafb', padding: 10, gap: 8 },
+  archivedHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  archivedHeaderText: { fontSize: 15, fontWeight: '700' },
+  archivedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  archivedName: { fontSize: 14, flexShrink: 1 },
+  unarchiveButton: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#e5e7eb' },
+  unarchiveLabel: { fontSize: 13, fontWeight: '600' },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   hint: { fontSize: 12, color: '#6b7280' },

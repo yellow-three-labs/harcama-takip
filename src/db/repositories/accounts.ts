@@ -59,6 +59,14 @@ export async function archiveAccount(db: AppDatabase, id: string): Promise<void>
     .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)));
 }
 
+/** Arşivden çıkarılan hesap tekrar aktif listeye döner. */
+export async function unarchiveAccount(db: AppDatabase, id: string): Promise<void> {
+  await db
+    .update(accounts)
+    .set({ archived: false, updatedAt: new Date() })
+    .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)));
+}
+
 export async function softDeleteAccount(db: AppDatabase, id: string): Promise<void> {
   await db
     .update(accounts)

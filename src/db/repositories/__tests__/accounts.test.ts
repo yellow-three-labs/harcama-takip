@@ -1,5 +1,5 @@
 import type { AppDatabase } from '../../client';
-import { accountInputSchema, archiveAccount } from '../accounts';
+import { accountInputSchema, archiveAccount, unarchiveAccount } from '../accounts';
 
 describe('accountInputSchema — kredi kartı alanları', () => {
   it('kredi kartı için kesim günü, son ödeme günü ve limit zorunludur', () => {
@@ -58,5 +58,19 @@ describe('archiveAccount', () => {
     const db = { update } as unknown as AppDatabase;
     await archiveAccount(db, 'hesap-1');
     expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('unarchiveAccount', () => {
+  it('arşivlenmiş hesabı tekrar aktif listeye alır', async () => {
+    const where = jest.fn(async () => undefined);
+    const set = jest.fn(() => ({ where }));
+    const update = jest.fn(() => ({ set }));
+    const db = { update } as unknown as AppDatabase;
+
+    await unarchiveAccount(db, 'hesap-1');
+
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ archived: false }));
+    expect(where).toHaveBeenCalledTimes(1);
   });
 });
