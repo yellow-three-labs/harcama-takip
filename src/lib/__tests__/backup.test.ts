@@ -132,6 +132,20 @@ describe('serializeBackup', () => {
     expect(snapshot.transactions).toEqual([]);
     expect(snapshot.installmentItems).toEqual([]);
   });
+
+  it('yumuşak silinmiş kayıtları deleted_at zaman damgasıyla taşır', () => {
+    const deletedAt = new Date('2026-01-20T09:00:00.000Z');
+    const withTrash: BackupData = {
+      ...backupData,
+      accounts: [{ ...backupData.accounts[0], deletedAt }],
+      transactions: [{ ...backupData.transactions[0], deletedAt }],
+    };
+
+    const snapshot = serializeBackup(withTrash, EXPORTED_AT);
+    expect(snapshot.accounts[0].deletedAt).toBe(deletedAt.toISOString());
+    expect(snapshot.transactions[0].deletedAt).toBe(deletedAt.toISOString());
+    expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
 });
 
 describe('parseBackup', () => {
