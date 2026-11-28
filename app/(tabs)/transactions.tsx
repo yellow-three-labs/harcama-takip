@@ -13,11 +13,13 @@ import MonthPicker from '@/src/features/common/MonthPicker';
 import {
   accounts as accountsTable,
   categories as categoriesTable,
+  installmentItems,
   installmentPlans,
   transactionSplits,
   transactions as transactionsTable,
 } from '@/src/db/schema';
-import { formatTRY } from '@/src/domain/money';
+import { installmentDisplay } from '@/src/domain/installments';
+import { formatTRY, formatTRYInput } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { confirmDeleteTransaction } from '@/src/features/transactions/confirmDeleteTransaction';
 import {
@@ -53,6 +55,10 @@ export default function IslemlerEkrani() {
     db.select().from(transactionSplits).where(isNull(transactionSplits.deletedAt)),
     [db],
   );
+  const { data: installmentRows } = useLiveQuery(
+    db.select().from(installmentItems).where(isNull(installmentItems.deletedAt)),
+    [db],
+  );
 
   const accountName = useMemo(
     () => new Map((accountRows ?? []).map((account) => [account.id, account.name])),
@@ -70,6 +76,15 @@ export default function IslemlerEkrani() {
     () => buildSplitCategoryNames(splitRows ?? [], categoryName),
     [splitRows, categoryName],
   );
+  const itemsByPlan = useMemo(() => {
+    const grouped = new Map<string, { amountMinor: number; interestMinor: number }[]>();
+    for (const item of installmentRows ?? []) {
+      const items = grouped.get(item.planId) ?? [];
+      items.push({ amountMinor: item.amountMinor, interestMinor: item.interestMinor });
+      grouped.set(item.planId, items);
+    }
+    return grouped;
+  }, [installmentRows]);
 
   const groups = useMemo<Group[]>(() => {
     const matching = (transactionRows ?? [])
@@ -131,6 +146,9 @@ export default function IslemlerEkrani() {
               const plan = transaction.installmentPlanId
                 ? planById.get(transaction.installmentPlanId)
                 : null;
+              const installment = plan
+                ? installmentDisplay(itemsByPlan.get(plan.id) ?? [], plan)
+                : null;
               const source = accountName.get(transaction.accountId) ?? 'Bilinmeyen hesap';
               const category = transactionTitle(
                 transaction,
@@ -154,7 +172,13 @@ export default function IslemlerEkrani() {
                       <Text style={styles.category}>{category}</Text>
                       <Text style={styles.meta}>
                         {isTransfer ? 'Transfer' : source}
-                        {plan ? ` · ${plan.count} taksit` : ''}
+                        {installment
+                          ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
+                              installment.hasInterest ? ' (+vade farkı)' : ''
+                            }`
+                          : plan
+                            ? ` · ${plan.count} taksit`
+                            : ''}
                         {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
                       </Text>
                       {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
