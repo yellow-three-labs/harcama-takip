@@ -29,7 +29,7 @@ async function getOrCreateEncryptionKey(): Promise<string> {
 
 async function openEncryptedDatabase(): Promise<SQLiteDatabase> {
   const key = await getOrCreateEncryptionKey();
-  const sqlite = openDatabaseSync(DATABASE_NAME);
+  const sqlite = openDatabaseSync(DATABASE_NAME, { enableChangeListener: true });
 
   // SQLCipher için açılıştan sonraki İLK SQL ifadesi anahtar olmalı.
   sqlite.execSync(`PRAGMA key = "x'${key}'"`);
