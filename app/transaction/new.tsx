@@ -1,4 +1,8 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isNull } from 'drizzle-orm';
 import { router } from 'expo-router';
@@ -8,6 +12,8 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -145,6 +151,18 @@ export default function YeniIslemEkrani() {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   }
 
+  function handleDateChange(event: DateTimePickerEvent, selected?: Date) {
+    if (event.type === 'set' && selected) setDate(selected);
+  }
+
+  function openDatePicker() {
+    DateTimePickerAndroid.open({
+      value: date,
+      mode: 'date',
+      onChange: handleDateChange,
+    });
+  }
+
   async function handleSave() {
     if (!canSave || amountMinor == null || effectiveAccountId == null) return;
     setSaving(true);
@@ -257,16 +275,24 @@ export default function YeniIslemEkrani() {
       )}
 
       <Text style={styles.heading}>Tarih</Text>
-      <DateTimePicker
-        value={date}
-        mode="date"
-        display="default"
-        locale="tr-TR"
-        onChange={(_, selected) => {
-          if (selected) setDate(selected);
-        }}
-      />
-      <Text style={styles.hint}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+      {Platform.OS === 'ios' ? (
+        <DateTimePicker
+          value={date}
+          mode="date"
+          display="default"
+          locale="tr-TR"
+          onChange={handleDateChange}
+        />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tarih seç"
+          onPress={openDatePicker}
+          style={styles.dateField}>
+          <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+          <Ionicons name="calendar-outline" size={20} color="#2563eb" />
+        </Pressable>
+      )}
 
       <Text style={styles.heading}>Not</Text>
       <TextInput style={styles.input} value={note} onChangeText={setNote} placeholder="İsteğe bağlı" />
@@ -382,6 +408,17 @@ const styles = StyleSheet.create({
   heading: { fontSize: 16, fontWeight: '700', marginTop: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
+  dateField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+  },
+  dateText: { fontSize: 15, color: '#1f2937' },
   hint: { fontSize: 12, color: '#6b7280' },
   toggleRow: {
     flexDirection: 'row',
