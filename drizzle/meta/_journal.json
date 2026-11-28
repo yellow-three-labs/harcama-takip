@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795885149479,
+      "tag": "0000_peaceful_jazinda",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795885162685,
+      "tag": "0001_split_total_trigger",
+      "breakpoints": true
+    }
+  ]
+}

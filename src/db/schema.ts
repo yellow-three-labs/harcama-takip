@@ -1,0 +1,133 @@
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+import { newId } from './uuid';
+
+/** Tüm tablolarda ortak tombstone ve zaman damgası kolonları. */
+const timestamps = {
+  createdAt: integer('created_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date())
+    .$onUpdateFn(() => new Date()),
+  deletedAt: integer('deleted_at', { mode: 'timestamp' }),
+};
+
+/** UUID'ler istemcide expo-crypto ile üretilir; sunucu/senkronizasyon yok. */
+const primaryId = () => text('id').primaryKey().$defaultFn(() => newId());
+
+export const accounts = sqliteTable(
+  'accounts',
+  {
+    id: primaryId(),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['cash', 'bank', 'credit_card'] }).notNull(),
+    currency: text('currency').notNull().default('TRY'),
+    openingBalanceMinor: integer('opening_balance_minor').notNull().default(0),
+    statementDay: integer('statement_day'),
+    dueDay: integer('due_day'),
+    creditLimitMinor: integer('credit_limit_minor'),
+    archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+    ...timestamps,
+  },
+  (table) => [index('accounts_active_idx').on(table.deletedAt, table.type)],
+);
+
+export const categories = sqliteTable(
+  'categories',
+  {
+    id: primaryId(),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['income', 'expense'] }).notNull(),
+    parentId: text('parent_id'),
+    icon: text('icon'),
+    color: text('color'),
+    currency: text('currency').notNull().default('TRY'),
+    ...timestamps,
+  },
+  (table) => [index('categories_kind_idx').on(table.kind, table.deletedAt)],
+);
+
+export const transactions = sqliteTable(
+  'transactions',
+  {
+    id: primaryId(),
+    type: text('type', { enum: ['income', 'expense', 'transfer'] }).notNull(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    toAccountId: text('to_account_id'),
+    amountMinor: integer('amount_minor').notNull(),
+    categoryId: text('category_id').references(() => categories.id),
+    date: integer('date', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+    note: text('note'),
+    installmentPlanId: text('installment_plan_id'),
+    currency: text('currency').notNull().default('TRY'),
+    ...timestamps,
+  },
+  (table) => [
+    index('transactions_account_date_idx').on(table.accountId, table.date),
+    index('transactions_plan_idx').on(table.installmentPlanId),
+  ],
+);
+
+export const transactionSplits = sqliteTable(
+  'transaction_splits',
+  {
+    id: primaryId(),
+    transactionId: text('transaction_id')
+      .notNull()
+      .references(() => transactions.id),
+    categoryId: text('category_id').references(() => categories.id),
+    amountMinor: integer('amount_minor').notNull(),
+    note: text('note'),
+    currency: text('currency').notNull().default('TRY'),
+    ...timestamps,
+  },
+  (table) => [index('splits_transaction_idx').on(table.transactionId)],
+);
+
+export const installmentPlans = sqliteTable(
+  'installment_plans',
+  {
+    id: primaryId(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    totalMinor: integer('total_minor').notNull(),
+    count: integer('count').notNull(),
+    interestMinor: integer('interest_minor').notNull().default(0),
+    firstStatementDate: integer('first_statement_date', { mode: 'timestamp' }).notNull(),
+    currency: text('currency').notNull().default('TRY'),
+    ...timestamps,
+  },
+  (table) => [index('plans_account_idx').on(table.accountId)],
+);
+
+export const installmentItems = sqliteTable(
+  'installment_items',
+  {
+    id: primaryId(),
+    planId: text('plan_id')
+      .notNull()
+      .references(() => installmentPlans.id),
+    seq: integer('seq').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    interestMinor: integer('interest_minor').notNull().default(0),
+    statementDate: integer('statement_date', { mode: 'timestamp' }).notNull(),
+    currency: text('currency').notNull().default('TRY'),
+    ...timestamps,
+  },
+  (table) => [index('installment_items_plan_seq_idx').on(table.planId, table.seq)],
+);
+
+export type Account = typeof accounts.$inferSelect;
+export type NewAccount = typeof accounts.$inferInsert;
+export type Category = typeof categories.$inferSelect;
+export type Transaction = typeof transactions.$inferSelect;
+export type NewTransaction = typeof transactions.$inferInsert;
+export type InstallmentPlan = typeof installmentPlans.$inferSelect;
+export type InstallmentItemRow = typeof installmentItems.$inferSelect;
