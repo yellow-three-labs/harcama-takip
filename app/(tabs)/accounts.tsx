@@ -3,6 +3,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { and, eq, isNull } from 'drizzle-orm';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,7 +21,7 @@ import {
   accountInputSchema,
   archiveAccount,
   createAccount,
-  softDeleteAccount,
+  trashAccount,
   unarchiveAccount,
 } from '@/src/db/repositories/accounts';
 import {
@@ -31,6 +32,7 @@ import { computeBalance } from '@/src/domain/balance';
 import { formatTRY, parseTRY } from '@/src/domain/money';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
 import { toUserMessage } from '@/src/lib/errors';
 
 const TYPE_LABELS = {
@@ -43,6 +45,8 @@ type AccountType = keyof typeof TYPE_LABELS;
 
 export default function HesaplarEkrani() {
   const db = useDatabase();
+  const router = useRouter();
+  const { count: trashCount } = useTrashSummary();
   const [name, setName] = useState('');
   const [type, setType] = useState<AccountType>('bank');
   const [opening, setOpening] = useState('0');
@@ -108,39 +112,44 @@ export default function HesaplarEkrani() {
     }
   }
 
-  function handleLongPress(accountId: string, accountName: string) {
-    const hasTransactions = entries.some(
+  function confirmDelete(accountId: string, accountName: string) {
+    const related = entries.filter(
       (entry) => entry.accountId === accountId || entry.toAccountId === accountId,
     );
-    if (hasTransactions) {
-      Alert.alert(
-        'Hesabı arşivle',
-        `"${accountName}" hesabının işlemleri var. Silmek yerine arşivlenecek.`,
-        [
-          { text: 'Vazgeç', style: 'cancel' },
-          {
-            text: 'Arşivle',
-            onPress: () => {
-              void archiveAccount(db, accountId).catch((cause: unknown) =>
-                Alert.alert('Arşivlenemedi', toUserMessage(cause)),
-              );
-            },
-          },
-        ],
-      );
-      return;
-    }
-    Alert.alert('Hesabı sil', `"${accountName}" hesabını silmek istiyor musunuz?`, [
+    const hasTransfer = related.some((entry) => entry.type === 'transfer');
+    let message = `"${accountName}" ve ${related.length} işlemi Silinenler'e taşınacak. Oradan geri alabilirsiniz.`;
+    if (hasTransfer) message += ' Diğer hesaplarla yapılan transferler de silinir.';
+
+    Alert.alert('Hesabı sil', message, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Sil',
         style: 'destructive',
         onPress: () => {
-          void softDeleteAccount(db, accountId).catch((cause: unknown) =>
+          void trashAccount(db, accountId).catch((cause: unknown) =>
             Alert.alert('Silinemedi', toUserMessage(cause)),
           );
         },
       },
+    ]);
+  }
+
+  function openAccountMenu(accountId: string, accountName: string) {
+    Alert.alert('Hesap seçenekleri', `"${accountName}" hesabı için işlem seçin.`, [
+      {
+        text: 'Arşivle',
+        onPress: () => {
+          void archiveAccount(db, accountId).catch((cause: unknown) =>
+            Alert.alert('Arşivlenemedi', toUserMessage(cause)),
+          );
+        },
+      },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => confirmDelete(accountId, accountName),
+      },
+      { text: 'Vazgeç', style: 'cancel' },
     ]);
   }
 
@@ -159,7 +168,7 @@ export default function HesaplarEkrani() {
           <View key={account.id} style={styles.account}>
             <Pressable
               style={styles.accountInfo}
-              onLongPress={() => handleLongPress(account.id, account.name)}
+              onLongPress={() => openAccountMenu(account.id, account.name)}
               delayLongPress={500}>
               <Text style={styles.accountName}>{account.name}</Text>
               <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
@@ -176,11 +185,11 @@ export default function HesaplarEkrani() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Hesabı sil"
+              accessibilityLabel="Hesap seçenekleri"
               hitSlop={8}
-              onPress={() => handleLongPress(account.id, account.name)}
-              style={styles.deleteButton}>
-              <Ionicons name="trash-outline" size={20} color="#b91c1c" />
+              onPress={() => openAccountMenu(account.id, account.name)}
+              style={styles.menuButton}>
+              <Ionicons name="ellipsis-vertical" size={20} color="#374151" />
             </Pressable>
           </View>
         );
@@ -221,6 +230,15 @@ export default function HesaplarEkrani() {
             : null}
         </View>
       ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Silinenler (${trashCount})`}
+        onPress={() => router.push('/trash')}
+        style={styles.trashLink}>
+        <Text style={styles.trashLinkText}>Silinenler ({trashCount})</Text>
+        <Ionicons name="chevron-forward-outline" size={20} color="#6b7280" />
+      </Pressable>
 
       <Text style={styles.heading}>Hesap ekle</Text>
       <TextInput style={styles.input} placeholder="Hesap adı" value={name} onChangeText={setName} />
@@ -272,7 +290,7 @@ export default function HesaplarEkrani() {
         <AppButton title="Hesap ekle" primary onPress={() => void handleAddAccount()} />
       )}
       <Text style={styles.hint}>
-        Hesabı silmek veya arşivlemek için satırdaki çöp kutusu simgesine basın; uzun basma da
+        Hesabı arşivlemek veya silmek için satırdaki üç nokta simgesine basın; uzun basma da
         çalışır.
       </Text>
     </ScrollView>
@@ -291,7 +309,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   accountInfo: { flex: 1, gap: 2 },
-  deleteButton: { padding: 6 },
+  menuButton: { padding: 6 },
   accountName: { fontSize: 15, fontWeight: '600' },
   accountType: { fontSize: 12, color: '#6b7280' },
   balance: { fontSize: 14 },
@@ -309,6 +327,16 @@ const styles = StyleSheet.create({
   archivedName: { fontSize: 14, flexShrink: 1 },
   unarchiveButton: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: '#e5e7eb' },
   unarchiveLabel: { fontSize: 13, fontWeight: '600' },
+  trashLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    marginTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e5e7eb',
+  },
+  trashLinkText: { fontSize: 15, fontWeight: '600', color: '#b91c1c' },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   hint: { fontSize: 12, color: '#6b7280' },

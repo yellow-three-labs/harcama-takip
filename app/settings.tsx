@@ -1,13 +1,16 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { format } from 'date-fns';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -21,6 +24,7 @@ import { toTransactionsCsv } from '@/src/lib/csv';
 import { toUserMessage } from '@/src/lib/errors';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { BIOMETRIC_SETTING_KEY } from '@/src/features/bootstrap/useBiometricGate';
+import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
 import {
   accounts,
   categories,
@@ -45,6 +49,8 @@ function timestampedName(prefix: string, extension: string): string {
 
 export default function AyarlarEkrani() {
   const db = useDatabase();
+  const router = useRouter();
+  const { count: trashCount } = useTrashSummary();
   const [busy, setBusy] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(true);
 
@@ -261,6 +267,16 @@ export default function AyarlarEkrani() {
       </View>
       <Text style={styles.hint}>Değişiklik bir sonraki açılışta geçerli olur.</Text>
 
+      <Text style={styles.heading}>Veriler</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Silinenler (${trashCount})`}
+        onPress={() => router.push('/trash')}
+        style={styles.linkRow}>
+        <Text style={styles.label}>Silinenler ({trashCount})</Text>
+        <Ionicons name="chevron-forward-outline" size={20} color="#6b7280" />
+      </Pressable>
+
       <Text style={styles.heading}>Yedekleme</Text>
       <AppButton title="Yedek al (JSON)" disabled={busy} onPress={() => void handleBackup()} />
       <AppButton
@@ -285,6 +301,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 8,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
   },
   hint: { fontSize: 12, color: '#6b7280' },
 });

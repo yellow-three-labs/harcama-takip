@@ -55,6 +55,7 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
           options={{ title: 'İşlemi düzenle', presentation: 'modal' }}
         />
         <Stack.Screen name="settings" options={{ title: 'Ayarlar' }} />
+        <Stack.Screen name="trash" options={{ title: 'Silinenler' }} />
       </Stack>
       <StatusBar style="dark" />
     </DatabaseContext.Provider>
