@@ -1,4 +1,11 @@
-import { assertMinor, formatCompactTRY, formatTRY, parseTRY, sumMinor } from '../money';
+import {
+  assertMinor,
+  formatCompactTRY,
+  formatTRY,
+  formatTRYInput,
+  parseTRY,
+  sumMinor,
+} from '../money';
 
 describe('parseTRY', () => {
   it.each([
@@ -57,6 +64,35 @@ describe('formatTRY', () => {
   it('parseTRY ile gidiş-dönüş tutarlıdır', () => {
     expect(parseTRY(formatTRY(-987654))).toBe(-987654);
     expect(parseTRY(formatTRY(0))).toBe(0);
+  });
+});
+
+describe('formatTRYInput', () => {
+  it.each([
+    [600000, '6.000,00'],
+    [125075, '1.250,75'],
+    [100000, '1.000,00'],
+    [5, '0,05'],
+    [0, '0,00'],
+    [-125075, '-1.250,75'],
+    [123456789, '1.234.567,89'],
+  ])('%i kuruşu giriş için %s olarak biçimlendirir', (minor, expected) => {
+    expect(formatTRYInput(minor)).toBe(expected);
+    expect(formatTRYInput(minor)).not.toContain('₺');
+  });
+
+  it('parseTRY ile gidiş-dönüş tutarlıdır', () => {
+    expect(parseTRY(formatTRYInput(600000))).toBe(600000);
+    expect(parseTRY(formatTRYInput(-987654))).toBe(-987654);
+  });
+
+  it('formatTRY ile aynı basamakları kullanır, yalnız simgeyi düşürür', () => {
+    expect(formatTRYInput(125075)).toBe(formatTRY(125075).replace('₺', ''));
+  });
+
+  it('kuruş olmayan ve güvensiz tutarı reddeder', () => {
+    expect(() => formatTRYInput(1250.75)).toThrow(/tamsayı/);
+    expect(() => formatTRYInput(Number.MAX_SAFE_INTEGER + 1)).toThrow(/güvenli/);
   });
 });
 

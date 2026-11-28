@@ -46,13 +46,24 @@ export function parseTRY(input: string): number {
   return result;
 }
 
-/** 125075 → "₺1.250,75". Biçimlendirme de tam sayı abs/dilim ile yapılır. */
-export function formatTRY(minor: number): string {
+/** Kuruşları Türkçe basamaklarla yazar; simge eklemez (giriş alanları için). */
+function formatMinor(minor: number): string {
   assertMinor(minor);
   const sign = minor < 0 ? '-' : '';
   const digits = Math.abs(minor).toString().padStart(3, '0');
   const major = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${sign}₺${major},${digits.slice(-2)}`;
+  return `${sign}${major},${digits.slice(-2)}`;
+}
+
+/** 125075 → "₺1.250,75". Biçimlendirme de tam sayı abs/dilim ile yapılır. */
+export function formatTRY(minor: number): string {
+  assertMinor(minor);
+  return minor < 0 ? `-₺${formatMinor(minor).slice(1)}` : `₺${formatMinor(minor)}`;
+}
+
+/** 600000 → "6.000,00". Giriş alanlarında para simgesi gösterilmez. */
+export function formatTRYInput(minor: number): string {
+  return formatMinor(minor);
 }
 
 /**

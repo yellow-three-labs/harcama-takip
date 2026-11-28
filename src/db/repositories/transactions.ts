@@ -29,6 +29,15 @@ const installmentSchema = z.object({
   interestMinor: z.number().int().nonnegative().default(0),
 });
 
+/**
+ * Güncellemede üç ayrı niyet vardır: nesne = koru/yeniden kur, null = bilinçli
+ * kapat, undefined (alan hiç gönderilmedi) = mevcut plana dokunma.
+ */
+const installmentUpdateSchema = installmentSchema
+  .nullable()
+  .optional()
+  .describe('null: kapat; undefined: dokunma; nesne: koru veya yeniden kur');
+
 export const transactionInputSchema = z
   .object({
     type: z.enum(['income', 'expense', 'transfer']),
@@ -39,7 +48,7 @@ export const transactionInputSchema = z
     date: z.coerce.date().optional(),
     note: z.string().nullable().optional(),
     splits: z.array(splitSchema).nullable().optional(),
-    installment: installmentSchema.nullable().optional(),
+    installment: installmentUpdateSchema,
   })
   .superRefine((value, context) => {
     if (value.type === 'transfer') {
@@ -252,6 +261,10 @@ export async function updateTransaction(
           .where(and(eq(installmentPlans.id, oldPlanId), isNull(installmentPlans.deletedAt)))
       : [];
 
+    // Form bu alanı göndermediyse kullanıcı taksite dokunmadı: plan korunur.
+    // Kapatma niyeti yalnızca açıkça gönderilen null ile ifade edilir.
+    if (values.installment === undefined) return;
+
     const dateChanged = new Date(current.date).getTime() !== new Date(date).getTime();
     const keepPlan =
       values.installment != null &&
@@ -337,6 +350,49 @@ export async function listTransactions(
         : isNull(transactions.deletedAt),
     )
     .orderBy(transactions.date);
+}
+
+export type TransactionForEdit = {
+  transaction: Transaction;
+  splits: Array<typeof transactionSplits.$inferSelect>;
+  plan: typeof installmentPlans.$inferSelect | null;
+};
+
+/**
+ * Düzenleme formunun ilk değerlerini tek çağrıda verir. Live query'lerin boş
+ * ilk sonucuyla formun yanlış mount edilmesini önler; silinmiş alt kayıtlar
+ * ve plan dışarıda bırakılır.
+ */
+export async function loadTransactionForEdit(
+  db: AppDatabase,
+  id: string,
+): Promise<TransactionForEdit | null> {
+  const [transaction] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+  if (!transaction) return null;
+
+  const splits = await db
+    .select()
+    .from(transactionSplits)
+    .where(and(eq(transactionSplits.transactionId, id), isNull(transactionSplits.deletedAt)));
+
+  const plan = transaction.installmentPlanId
+    ? (
+        await db
+          .select()
+          .from(installmentPlans)
+          .where(
+            and(
+              eq(installmentPlans.id, transaction.installmentPlanId),
+              isNull(installmentPlans.deletedAt),
+            ),
+          )
+      )[0] ?? null
+    : null;
+
+  return { transaction, splits, plan };
 }
 
 /**

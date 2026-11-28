@@ -1,0 +1,58 @@
+import type { Transaction } from '@/src/db/schema';
+
+export type TransactionTitleRow = Pick<
+  Transaction,
+  'id' | 'type' | 'accountId' | 'toAccountId' | 'categoryId'
+>;
+
+type SplitCategorySource = {
+  transactionId: string;
+  categoryId: string | null;
+  deletedAt?: Date | string | null;
+};
+
+/** Kategorisiz bölünmüş işlemlerde alt kalem kategorileri başlık olur. */
+function splitCategoryTitle(names: readonly string[]): string {
+  if (names.length === 0) return 'Kategorisiz';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} + ${names[1]}`;
+  return `${names[0]} + ${names.length - 1} kategori`;
+}
+
+/** İşlem listesi ve Silinenler aynı kategori eşlemesini kullanır. */
+export function buildSplitCategoryNames(
+  splits: readonly SplitCategorySource[],
+  categoryNames: ReadonlyMap<string, string>,
+): Map<string, string[]> {
+  const byTransaction = new Map<string, string[]>();
+  for (const split of splits) {
+    if (split.deletedAt) continue;
+    const name = split.categoryId
+      ? (categoryNames.get(split.categoryId) ?? 'Kategorisiz')
+      : 'Kategorisiz';
+    const names = byTransaction.get(split.transactionId) ?? [];
+    if (!names.includes(name)) names.push(name);
+    byTransaction.set(split.transactionId, names);
+  }
+  return byTransaction;
+}
+
+/** İşlemler ve Silinenler listelerindeki satır başlığının tek kaynağı. */
+export function transactionTitle(
+  transaction: TransactionTitleRow,
+  accountNames: ReadonlyMap<string, string>,
+  categoryNames: ReadonlyMap<string, string>,
+  splitCategories: ReadonlyMap<string, readonly string[]>,
+): string {
+  if (transaction.type === 'transfer') {
+    const source = accountNames.get(transaction.accountId) ?? 'Bilinmeyen hesap';
+    const target = transaction.toAccountId
+      ? (accountNames.get(transaction.toAccountId) ?? '?')
+      : '?';
+    return `${source} → ${target}`;
+  }
+  if (transaction.categoryId) {
+    return categoryNames.get(transaction.categoryId) ?? 'Kategorisiz';
+  }
+  return splitCategoryTitle(splitCategories.get(transaction.id) ?? []);
+}

@@ -1,6 +1,7 @@
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,8 +21,17 @@ import {
   purgeTransaction,
   restoreTransaction,
 } from '@/src/db/repositories/transactions';
+import {
+  accounts as accountsTable,
+  categories as categoriesTable,
+  transactionSplits as splitsTable,
+} from '@/src/db/schema';
 import { formatTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import {
+  buildSplitCategoryNames,
+  transactionTitle,
+} from '@/src/features/transactions/transactionTitle';
 import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
 import { toUserMessage } from '@/src/lib/errors';
 
@@ -29,12 +39,6 @@ const ACCOUNT_TYPES = {
   cash: 'Nakit',
   bank: 'Banka',
   credit_card: 'Kredi kartı',
-} as const;
-
-const TRANSACTION_TYPES = {
-  income: 'Gelir',
-  expense: 'Gider',
-  transfer: 'Transfer',
 } as const;
 
 function deletedDate(value: Date | string | null): string {
@@ -45,7 +49,24 @@ function deletedDate(value: Date | string | null): string {
 export default function SilinenlerEkrani() {
   const db = useDatabase();
   const { accounts, transactions, counts, count } = useTrashSummary();
+  const { data: allAccounts } = useLiveQuery(db.select().from(accountsTable), [db]);
+  const { data: allCategories } = useLiveQuery(db.select().from(categoriesTable), [db]);
+  const { data: allSplits } = useLiveQuery(db.select().from(splitsTable), [db]);
   const [busy, setBusy] = useState(false);
+
+  // Silinmiş hesap/kategori adları da görünsün diye tüm satırlar okunur.
+  const accountNames = useMemo(
+    () => new Map((allAccounts ?? []).map((account) => [account.id, account.name])),
+    [allAccounts],
+  );
+  const categoryNames = useMemo(
+    () => new Map((allCategories ?? []).map((category) => [category.id, category.name])),
+    [allCategories],
+  );
+  const splitCategories = useMemo(
+    () => buildSplitCategoryNames(allSplits ?? [], categoryNames),
+    [allSplits, categoryNames],
+  );
 
   function confirmPurge(title: string, action: () => Promise<void>) {
     Alert.alert(title, 'Bu kayıt kalıcı olarak silinecek ve geri alınamaz.', [
@@ -121,9 +142,15 @@ export default function SilinenlerEkrani() {
                 <View key={transaction.id} style={styles.row}>
                   <View style={styles.info}>
                     <Text style={styles.name}>
-                      {transaction.note?.trim() || TRANSACTION_TYPES[transaction.type]}
+                      {transactionTitle(
+                        transaction,
+                        accountNames,
+                        categoryNames,
+                        splitCategories,
+                      )}
                     </Text>
                     <Text style={styles.detail}>
+                      {accountNames.get(transaction.accountId) ?? 'Bilinmeyen hesap'} ·{' '}
                       {formatTRY(transaction.amountMinor)} · {deletedDate(transaction.deletedAt)}
                     </Text>
                   </View>

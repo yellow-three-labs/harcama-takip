@@ -20,16 +20,12 @@ import {
 import { formatTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { confirmDeleteTransaction } from '@/src/features/transactions/confirmDeleteTransaction';
+import {
+  buildSplitCategoryNames,
+  transactionTitle,
+} from '@/src/features/transactions/transactionTitle';
 
 type Group = { date: string; label: string; items: typeof transactionsTable.$inferSelect[] };
-
-/** Kategorisiz bölünmüş işlemlerde alt kalem kategorileri başlık olur. */
-function splitCategoryTitle(names: readonly string[]): string {
-  if (names.length === 0) return 'Kategorisiz';
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} + ${names[1]}`;
-  return `${names[0]} + ${names.length - 1} kategori`;
-}
 
 export default function IslemlerEkrani() {
   const db = useDatabase();
@@ -70,19 +66,10 @@ export default function IslemlerEkrani() {
     () => new Map((planRows ?? []).map((plan) => [plan.id, plan])),
     [planRows],
   );
-  const splitCategories = useMemo(() => {
-    const byTransaction = new Map<string, string[]>();
-    for (const split of splitRows ?? []) {
-      if (split.deletedAt) continue;
-      const name = split.categoryId
-        ? (categoryName.get(split.categoryId) ?? 'Kategorisiz')
-        : 'Kategorisiz';
-      const names = byTransaction.get(split.transactionId) ?? [];
-      if (!names.includes(name)) names.push(name);
-      byTransaction.set(split.transactionId, names);
-    }
-    return byTransaction;
-  }, [splitRows, categoryName]);
+  const splitCategories = useMemo(
+    () => buildSplitCategoryNames(splitRows ?? [], categoryName),
+    [splitRows, categoryName],
+  );
 
   const groups = useMemo<Group[]>(() => {
     const matching = (transactionRows ?? [])
@@ -145,15 +132,12 @@ export default function IslemlerEkrani() {
                 ? planById.get(transaction.installmentPlanId)
                 : null;
               const source = accountName.get(transaction.accountId) ?? 'Bilinmeyen hesap';
-              const target = transaction.toAccountId
-                ? (accountName.get(transaction.toAccountId) ?? 'Bilinmeyen hesap')
-                : null;
-              const splitNames = splitCategories.get(transaction.id) ?? [];
-              const category = isTransfer
-                ? `${source} → ${target ?? '?'}`
-                : transaction.categoryId
-                  ? (categoryName.get(transaction.categoryId) ?? 'Kategorisiz')
-                  : splitCategoryTitle(splitNames);
+              const category = transactionTitle(
+                transaction,
+                accountName,
+                categoryName,
+                splitCategories,
+              );
 
               return (
                 <View key={transaction.id} style={styles.transaction}>

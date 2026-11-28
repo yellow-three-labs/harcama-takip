@@ -21,7 +21,6 @@ import {
   accountInputSchema,
   archiveAccount,
   createAccount,
-  trashAccount,
   unarchiveAccount,
 } from '@/src/db/repositories/accounts';
 import {
@@ -30,6 +29,7 @@ import {
 } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { formatTRY, parseTRY } from '@/src/domain/money';
+import { confirmDeleteAccount } from '@/src/features/accounts/confirmDeleteAccount';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
@@ -116,22 +116,13 @@ export default function HesaplarEkrani() {
     const related = entries.filter(
       (entry) => entry.accountId === accountId || entry.toAccountId === accountId,
     );
-    const hasTransfer = related.some((entry) => entry.type === 'transfer');
-    let message = `"${accountName}" ve ${related.length} işlemi Silinenler'e taşınacak. Oradan geri alabilirsiniz.`;
-    if (hasTransfer) message += ' Diğer hesaplarla yapılan transferler de silinir.';
-
-    Alert.alert('Hesabı sil', message, [
-      { text: 'Vazgeç', style: 'cancel' },
-      {
-        text: 'Sil',
-        style: 'destructive',
-        onPress: () => {
-          void trashAccount(db, accountId).catch((cause: unknown) =>
-            Alert.alert('Silinemedi', toUserMessage(cause)),
-          );
-        },
-      },
-    ]);
+    confirmDeleteAccount(
+      db,
+      accountId,
+      accountName,
+      related.length,
+      related.some((entry) => entry.type === 'transfer'),
+    );
   }
 
   function openAccountMenu(accountId: string, accountName: string) {

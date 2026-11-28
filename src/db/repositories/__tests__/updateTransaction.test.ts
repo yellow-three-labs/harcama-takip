@@ -8,7 +8,7 @@ import {
   transactionSplits,
   transactions,
 } from '../../schema';
-import { updateTransaction, type TransactionInput } from '../transactions';
+import { transactionInputSchema, updateTransaction, type TransactionInput } from '../transactions';
 
 const transactionId = 'islem-1';
 const accountId = 'card-1';
@@ -192,7 +192,7 @@ describe('updateTransaction — repository', () => {
       transaction: { ...transactionRow, installmentPlanId: 'plan-1' },
     });
 
-    await updateTransaction(db, transactionId, baseInput, now);
+    await updateTransaction(db, transactionId, { ...baseInput, installment: null }, now);
 
     expect(updatesFor(installmentPlans, updated)).toEqual([{ deletedAt: now }]);
     expect(updatesFor(installmentItems, updated)).toEqual([{ deletedAt: now }]);
@@ -281,5 +281,47 @@ describe('updateTransaction — repository', () => {
       updateTransaction(db, transactionId, { ...baseInput, splits: [{ amountMinor: 100000 }] }, now),
     ).rejects.toThrow(/Alt kalemlerin toplamı/);
     expect(getFirstSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('installment alanı gönderilmediğinde aktif plana dokunmaz', async () => {
+    const { db, inserted, updated } = fakeDb({
+      transaction: { ...transactionRow, installmentPlanId: 'plan-1' },
+    });
+
+    await updateTransaction(db, transactionId, { ...baseInput, note: 'yeni not' }, now);
+
+    expect(updatesFor(installmentPlans, updated)).toHaveLength(0);
+    expect(updatesFor(installmentItems, updated)).toHaveLength(0);
+    expect(inserted).toHaveLength(0);
+    expect(updatesFor(transactions, updated).some((row) => 'installmentPlanId' in row)).toBe(false);
+  });
+
+  it('installment: null gönderildiğinde aktif planı bilinçli olarak kapatır', async () => {
+    const { db, inserted, updated } = fakeDb({
+      transaction: { ...transactionRow, installmentPlanId: 'plan-1' },
+    });
+
+    await updateTransaction(db, transactionId, { ...baseInput, installment: null }, now);
+
+    expect(updatesFor(installmentPlans, updated)).toEqual([{ deletedAt: now }]);
+    expect(updatesFor(installmentItems, updated)).toEqual([{ deletedAt: now }]);
+    expect(inserted).toHaveLength(0);
+    expect(updatesFor(transactions, updated).some((row) => row.installmentPlanId === null)).toBe(true);
+  });
+});
+
+describe('transactionInputSchema — taksit alanının üç hâli', () => {
+  it('alan yoksa ayrım korunur, null kapatma, nesne yeni/koruma isteğidir', () => {
+    const omitted = transactionInputSchema.parse(baseInput);
+    expect(Object.prototype.hasOwnProperty.call(omitted, 'installment')).toBe(false);
+
+    const explicitUndefined = transactionInputSchema.parse({ ...baseInput, installment: undefined });
+    expect(Object.prototype.hasOwnProperty.call(explicitUndefined, 'installment')).toBe(true);
+    expect(explicitUndefined.installment).toBeUndefined();
+
+    expect(transactionInputSchema.parse({ ...baseInput, installment: null }).installment).toBeNull();
+    expect(transactionInputSchema.parse({ ...baseInput, installment: { count: 3 } }).installment).toEqual(
+      { count: 3, interestMinor: 0 },
+    );
   });
 });

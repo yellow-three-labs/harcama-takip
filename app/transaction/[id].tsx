@@ -1,21 +1,25 @@
-import { and, eq, isNull } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isValid, parseISO } from 'date-fns';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
-import { updateTransaction } from '@/src/db/repositories/transactions';
 import {
-  installmentPlans,
-  transactionSplits,
-  transactions,
-} from '@/src/db/schema';
+  loadTransactionForEdit,
+  updateTransaction,
+  type TransactionForEdit,
+} from '@/src/db/repositories/transactions';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { confirmDeleteTransaction } from '@/src/features/transactions/confirmDeleteTransaction';
 import TransactionForm, {
   type TransactionFormInitial,
 } from '@/src/features/transactions/TransactionForm';
+import { toUserMessage } from '@/src/lib/errors';
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'ready'; data: TransactionForEdit | null }
+  | { status: 'error'; message: string };
 
 function toDate(value: Date | string): Date {
   const date = typeof value === 'string' ? parseISO(value) : value;
@@ -26,31 +30,24 @@ export default function IslemDuzenlemeEkrani() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const db = useDatabase();
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
 
-  const { data: transactionRows } = useLiveQuery(
-    db
-      .select()
-      .from(transactions)
-      .where(and(eq(transactions.id, id), isNull(transactions.deletedAt))),
-    [db, id],
-  );
-  const { data: splitRows } = useLiveQuery(
-    db
-      .select()
-      .from(transactionSplits)
-      .where(and(eq(transactionSplits.transactionId, id), isNull(transactionSplits.deletedAt))),
-    [db, id],
-  );
-  const planId = transactionRows?.[0]?.installmentPlanId ?? '';
-  const { data: planRows } = useLiveQuery(
-    db
-      .select()
-      .from(installmentPlans)
-      .where(and(eq(installmentPlans.id, planId), isNull(installmentPlans.deletedAt))),
-    [db, planId],
-  );
+  useEffect(() => {
+    let active = true;
+    setState({ status: 'loading' });
+    void loadTransactionForEdit(db, id)
+      .then((data) => {
+        if (active) setState({ status: 'ready', data });
+      })
+      .catch((cause: unknown) => {
+        if (active) setState({ status: 'error', message: toUserMessage(cause) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [db, id]);
 
-  if (transactionRows === undefined || splitRows === undefined || planRows === undefined) {
+  if (state.status === 'loading') {
     return (
       <View style={styles.center}>
         <ActivityIndicator />
@@ -59,8 +56,16 @@ export default function IslemDuzenlemeEkrani() {
     );
   }
 
-  const transaction = transactionRows[0];
-  if (!transaction) {
+  if (state.status === 'error') {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.message}>{state.message}</Text>
+      </View>
+    );
+  }
+
+  const loaded = state.data;
+  if (!loaded) {
     return (
       <View style={styles.center}>
         <Text style={styles.message}>İşlem bulunamadı.</Text>
@@ -68,7 +73,7 @@ export default function IslemDuzenlemeEkrani() {
     );
   }
 
-  const plan = planRows[0];
+  const { transaction, splits, plan } = loaded;
   const initial: TransactionFormInitial = {
     type: transaction.type,
     accountId: transaction.accountId,
@@ -77,18 +82,17 @@ export default function IslemDuzenlemeEkrani() {
     categoryId: transaction.categoryId,
     date: toDate(transaction.date),
     note: transaction.note ?? '',
-    splits: (splitRows ?? []).map((split) => ({
+    splits: splits.map((split) => ({
       categoryId: split.categoryId,
       amountMinor: split.amountMinor,
       note: split.note,
     })),
-    installment: plan
-      ? { count: plan.count, interestMinor: plan.interestMinor }
-      : null,
+    installment: plan ? { count: plan.count, interestMinor: plan.interestMinor } : null,
   };
 
   return (
     <TransactionForm
+      key={`${transaction.id}-${new Date(transaction.updatedAt).getTime()}`}
       initial={initial}
       saveLabel="Değişiklikleri kaydet"
       onSave={async (input) => {

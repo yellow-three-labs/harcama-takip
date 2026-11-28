@@ -25,7 +25,7 @@ import AppButton from '@/src/components/AppButton';
 import type { TransactionInput } from '@/src/db/repositories/transactions';
 import { accounts, categories as categoriesTable } from '@/src/db/schema';
 import { buildInstallmentSchedule } from '@/src/domain/installments';
-import { formatTRY, parseTRY } from '@/src/domain/money';
+import { formatTRY, formatTRYInput, parseTRY } from '@/src/domain/money';
 import { validateSplits } from '@/src/domain/splits';
 import type { TransactionType } from '@/src/domain/types';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
@@ -79,7 +79,7 @@ export default function TransactionForm({
   const db = useDatabase();
   const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
   const [amountText, setAmountText] = useState(
-    initial ? formatTRY(initial.amountMinor) : '',
+    initial ? formatTRYInput(initial.amountMinor) : '',
   );
   const [accountId, setAccountId] = useState<string | null>(initial?.accountId ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(initial?.toAccountId ?? null);
@@ -92,7 +92,7 @@ export default function TransactionForm({
       ? initial.splits.map((split, index) => ({
           key: `baslangic-${index}`,
           categoryId: split.categoryId,
-          amount: formatTRY(split.amountMinor),
+          amount: formatTRYInput(split.amountMinor),
           note: split.note ?? '',
         }))
       : [{ key: '1', categoryId: null, amount: '', note: '' }],
@@ -102,7 +102,7 @@ export default function TransactionForm({
     String(initial?.installment?.count ?? 6),
   );
   const [interestText, setInterestText] = useState(
-    initial?.installment ? formatTRY(initial.installment.interestMinor) : '0',
+    initial?.installment ? formatTRYInput(initial.installment.interestMinor) : '0',
   );
   const [saving, setSaving] = useState(false);
 
@@ -228,7 +228,13 @@ export default function TransactionForm({
               note: row.note.trim() || null,
             }))
           : undefined,
-        installment: installmentEnabled ? { count, interestMinor } : undefined,
+        // Düzenlemede anahtar kapatıldıysa null; hiç dokunulmadıysa undefined
+        // gönderilir, böylece updateTransaction mevcut planı korur.
+        installment: installmentEnabled
+          ? { count, interestMinor }
+          : initial?.installment != null
+            ? null
+            : undefined,
       });
     } catch (cause) {
       Alert.alert('İşlem kaydedilemedi', toUserMessage(cause));
