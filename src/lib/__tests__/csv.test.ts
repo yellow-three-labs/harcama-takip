@@ -73,8 +73,11 @@ describe('toTransactionsCsv', () => {
     expect(csv.split('\n')[1]).toBe('05.01.2026;Transfer;Nakit;;1250,75;');
   });
 
-  it('geçersiz tarih ve kuruş değerlerini reddeder', () => {
+  it('geçersiz tarih, kuruş ve tür değerlerini reddeder', () => {
     expect(() => toTransactionsCsv([{ ...row, date: 'yarın' }])).toThrow(/Geçersiz işlem tarihi/);
     expect(() => toTransactionsCsv([{ ...row, amountMinor: 12.5 }])).toThrow(/tamsayı/);
+    expect(() =>
+      toTransactionsCsv([{ ...row, type: 'bogus' as CsvTransactionRow['type'] }]),
+    ).toThrow(/Bilinmeyen işlem türü/);
   });
 });

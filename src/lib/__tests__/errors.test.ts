@@ -33,4 +33,8 @@ describe('toUserMessage', () => {
     expect(toUserMessage('beklenmeyen hata')).toBe('beklenmeyen hata');
     expect(toUserMessage(42)).toBe('42');
   });
+
+  it('issue içermeyen ZodError için genel mesajı kullanır', () => {
+    expect(toUserMessage(new z.ZodError([]))).toBe('Geçersiz giriş');
+  });
 });

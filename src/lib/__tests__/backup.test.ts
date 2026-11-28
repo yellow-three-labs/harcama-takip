@@ -116,6 +116,15 @@ describe('serializeBackup', () => {
     expect(snapshot.installmentItems[0].statementDate).toBe('2026-02-01T00:00:00.000Z');
   });
 
+  it('dışa aktarma tarihi verilmezse şu anki zamanı kullanır', () => {
+    const before = Date.now();
+    const snapshot = serializeBackup(emptyBackup);
+    const exported = new Date(snapshot.exportedAt).getTime();
+
+    expect(exported).toBeGreaterThanOrEqual(before);
+    expect(exported).toBeLessThanOrEqual(Date.now());
+  });
+
   it('boş listeleri korur', () => {
     const snapshot = serializeBackup(emptyBackup, EXPORTED_AT);
 
@@ -140,6 +149,11 @@ describe('parseBackup', () => {
 
   it('bozuk JSON için Türkçe hata fırlatır', () => {
     expect(() => parseBackup('{ bozuk')).toThrow(/JSON/);
+  });
+
+  it('nesne olmayan JSON için Türkçe hata fırlatır', () => {
+    expect(() => parseBackup('null')).toThrow(/Geçersiz yedek verisi/);
+    expect(() => parseBackup('[]')).toThrow(/Geçersiz yedek verisi/);
   });
 
   it('eksik alanı olan yedeği reddeder', () => {
