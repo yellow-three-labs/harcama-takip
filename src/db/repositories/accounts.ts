@@ -113,6 +113,34 @@ export async function createAccount(db: AppDatabase, input: AccountInput): Promi
   return account;
 }
 
+export async function updateAccount(
+  db: AppDatabase,
+  id: string,
+  input: AccountInput,
+): Promise<Account> {
+  const values = accountInputSchema.parse(input);
+  const [current] = await db.select().from(accounts).where(eq(accounts.id, id));
+  if (!current) throw new Error('Hesap bulunamadı');
+  if (current.deletedAt) throw new Error('Silinmiş hesap güncellenemez');
+  if (current.type !== values.type) throw new Error('Hesap türü değiştirilemez');
+
+  const [updated] = await db
+    .update(accounts)
+    .set({
+      name: values.name,
+      openingBalanceMinor: values.openingBalanceMinor,
+      note: values.note,
+      statementDay: values.statementDay,
+      dueDay: values.dueDay,
+      creditLimitMinor: values.creditLimitMinor,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(accounts.id, id), isNull(accounts.deletedAt)))
+    .returning();
+  if (!updated) throw new Error('Hesap güncellenemedi');
+  return updated;
+}
+
 export async function softDeleteAccount(db: AppDatabase, id: string): Promise<void> {
   await db
     .update(accounts)

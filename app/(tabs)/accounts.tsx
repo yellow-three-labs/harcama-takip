@@ -3,20 +3,9 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isNull } from 'drizzle-orm';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import AppButton from '@/src/components/AppButton';
 import {
-  accountInputSchema,
   activeMoneyAccountsQuery,
   archiveAccount,
   archivedAccountsQuery,
@@ -25,7 +14,8 @@ import {
 } from '@/src/db/repositories/accounts';
 import { transactions as transactionsTable } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
-import { formatTRY, parseTRY } from '@/src/domain/money';
+import { formatTRY } from '@/src/domain/money';
+import AccountForm from '@/src/features/accounts/AccountForm';
 import { confirmDeleteAccount } from '@/src/features/accounts/confirmDeleteAccount';
 import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
@@ -42,20 +32,10 @@ const TYPE_LABELS = {
 
 type AccountType = Exclude<keyof typeof TYPE_LABELS, 'person'>;
 
-/** Kişiler yalnız Borçlar ekranından eklenir. */
-const ACCOUNT_FORM_TYPES: AccountType[] = ['cash', 'bank', 'credit_card'];
-
 export default function HesaplarEkrani() {
   const db = useDatabase();
   const router = useRouter();
   const { count: trashCount } = useTrashSummary();
-  const [name, setName] = useState('');
-  const [type, setType] = useState<AccountType>('bank');
-  const [opening, setOpening] = useState('0');
-  const [statementDay, setStatementDay] = useState('');
-  const [dueDay, setDueDay] = useState('');
-  const [limit, setLimit] = useState('');
-  const [saving, setSaving] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
 
   const { data: accountRows } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
@@ -68,30 +48,8 @@ export default function HesaplarEkrani() {
   const archivedList = archivedRows ?? [];
   const statements = useCardStatements(accountRows ?? []);
 
-  async function handleAddAccount() {
-    setSaving(true);
-    try {
-      const parsed = accountInputSchema.parse({
-        name: name.trim(),
-        type,
-        openingBalanceMinor: parseTRY(opening.trim() || '0'),
-        statementDay:
-          type === 'credit_card' && statementDay.trim() ? Number(statementDay) : null,
-        dueDay: type === 'credit_card' && dueDay.trim() ? Number(dueDay) : null,
-        creditLimitMinor:
-          type === 'credit_card' && limit.trim() ? parseTRY(limit.trim()) : null,
-      });
-      await createAccount(db, parsed);
-      setName('');
-      setOpening('0');
-      setStatementDay('');
-      setDueDay('');
-      setLimit('');
-    } catch (cause) {
-      Alert.alert('Hesap eklenemedi', toUserMessage(cause));
-    } finally {
-      setSaving(false);
-    }
+  function openEdit(accountId: string) {
+    router.push(`/account/${accountId}`);
   }
 
   async function handleUnarchive(accountId: string) {
@@ -117,6 +75,7 @@ export default function HesaplarEkrani() {
 
   function openAccountMenu(accountId: string, accountName: string) {
     Alert.alert('Hesap seçenekleri', `"${accountName}" hesabı için işlem seçin.`, [
+      { text: 'Düzenle', onPress: () => openEdit(accountId) },
       {
         text: 'Arşivle',
         onPress: () => {
@@ -146,6 +105,7 @@ export default function HesaplarEkrani() {
           <View key={account.id} style={styles.account}>
             <Pressable
               style={styles.accountInfo}
+              onPress={() => openEdit(account.id)}
               onLongPress={() => openAccountMenu(account.id, account.name)}
               delayLongPress={500}>
               <Text style={styles.accountName}>{account.name}</Text>
@@ -213,57 +173,14 @@ export default function HesaplarEkrani() {
       </Pressable>
 
       <Text style={styles.heading}>Hesap ekle</Text>
-      <TextInput style={styles.input} placeholder="Hesap adı" value={name} onChangeText={setName} />
-      <View style={styles.row}>
-        {ACCOUNT_FORM_TYPES.map((option) => (
-          <AppButton
-            key={option}
-            title={TYPE_LABELS[option]}
-            selected={type === option}
-            onPress={() => setType(option)}
-          />
-        ))}
-      </View>
-      <TextInput
-        style={styles.input}
-        placeholder="Açılış bakiyesi (ör. 1.250,75)"
-        value={opening}
-        onChangeText={setOpening}
-        keyboardType="decimal-pad"
+      <AccountForm
+        submitLabel="Hesap ekle"
+        onSubmit={async (input) => {
+          await createAccount(db, input);
+        }}
       />
-      {type === 'credit_card' ? (
-        <>
-          <TextInput
-            style={styles.input}
-            placeholder="Kesim günü (1-31)"
-            value={statementDay}
-            onChangeText={setStatementDay}
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Son ödeme günü (1-31)"
-            value={dueDay}
-            onChangeText={setDueDay}
-            keyboardType="number-pad"
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Limit (TL)"
-            value={limit}
-            onChangeText={setLimit}
-            keyboardType="decimal-pad"
-          />
-        </>
-      ) : null}
-      {saving ? (
-        <ActivityIndicator />
-      ) : (
-        <AppButton title="Hesap ekle" primary onPress={() => void handleAddAccount()} />
-      )}
       <Text style={styles.hint}>
-        Hesabı arşivlemek veya silmek için satırdaki üç nokta simgesine basın; uzun basma da
-        çalışır.
+        Düzenlemek için hesaba dokunun; arşivlemek veya silmek için üç noktaya basın.
       </Text>
     </ScrollView>
   );
