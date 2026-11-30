@@ -553,69 +553,70 @@ export default function TransactionForm({
           style={styles.modalOverlay}
           keyboardVerticalOffset={0}
         >
+          {/* Arka plan (kartın dışına dokunma) — absoluteFill ile tam ekran, kartın ARKASINDA */}
           <Pressable
             onPress={() => {
               setShowNewCategory(false);
               Keyboard.dismiss();
             }}
-            style={styles.modalBackdrop}
+            style={[styles.modalBackdrop, StyleSheet.absoluteFill]}
             accessibilityLabel="Modalı kapat"
-          >
-            <View style={styles.modal}>
-              <Text style={styles.modalTitle}>
-                Yeni {type === 'income' ? 'Gelir' : 'Gider'} Kategorisi
-              </Text>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="Kategori adı"
-                value={newCategoryName}
-                onChangeText={setNewCategoryName}
-                maxLength={40}
-                autoCapitalize="words"
-                autoFocus
+          />
+          {/* Kart — Pressable'ın KARDEŞİ, üstte; karta dokunma arka plana geçmez */}
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>
+              Yeni {type === 'income' ? 'Gelir' : 'Gider'} Kategorisi
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Kategori adı"
+              value={newCategoryName}
+              onChangeText={setNewCategoryName}
+              maxLength={40}
+              autoCapitalize="words"
+              autoFocus
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="İkon (emoji) - isteğe bağlı"
+              value={newCategoryIcon}
+              onChangeText={setNewCategoryIcon}
+              maxLength={8}
+            />
+            <View style={styles.modalActions}>
+              <AppButton title="Vazgeç" onPress={() => {
+                setShowNewCategory(false);
+                Keyboard.dismiss();
+              }} />
+              <AppButton
+                title={creatingCategory ? 'Ekleniyor...' : 'Ekle ve seç'}
+                primary
+                disabled={creatingCategory || !newCategoryName.trim()}
+                onPress={async () => {
+                  const name = newCategoryName.trim();
+                  if (!name) return;
+                  setCreatingCategory(true);
+                  try {
+                    const kind = type === 'income' ? 'income' : 'expense';
+                    const category = await createCategory(db, {
+                      name,
+                      kind,
+                      icon: newCategoryIcon.trim() || undefined,
+                    });
+                    setCategoryId(category.id);
+                    setShowNewCategory(false);
+                    setNewCategoryName('');
+                    setNewCategoryIcon('');
+                    Keyboard.dismiss();
+                  } catch (cause) {
+                    Alert.alert('Kategori eklenemedi', toUserMessage(cause));
+                  } finally {
+                    setCreatingCategory(false);
+                  }
+                }}
               />
-              <TextInput
-                style={styles.modalInput}
-                placeholder="İkon (emoji) - isteğe bağlı"
-                value={newCategoryIcon}
-                onChangeText={setNewCategoryIcon}
-                maxLength={8}
-              />
-              <View style={styles.modalActions}>
-                <AppButton title="Vazgeç" onPress={() => {
-                  setShowNewCategory(false);
-                  Keyboard.dismiss();
-                }} />
-                <AppButton
-                  title={creatingCategory ? 'Ekleniyor...' : 'Ekle ve seç'}
-                  primary
-                  disabled={creatingCategory || !newCategoryName.trim()}
-                  onPress={async () => {
-                    const name = newCategoryName.trim();
-                    if (!name) return;
-                    setCreatingCategory(true);
-                    try {
-                      const kind = type === 'income' ? 'income' : 'expense';
-                      const category = await createCategory(db, {
-                        name,
-                        kind,
-                        icon: newCategoryIcon.trim() || undefined,
-                      });
-                      setCategoryId(category.id);
-                      setShowNewCategory(false);
-                      setNewCategoryName('');
-                      setNewCategoryIcon('');
-                      Keyboard.dismiss();
-                    } catch (cause) {
-                      Alert.alert('Kategori eklenemedi', toUserMessage(cause));
-                    } finally {
-                      setCreatingCategory(false);
-                    }
-                  }}
-                />
-              </View>
             </View>
-          </Pressable>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
     </ScrollView>
