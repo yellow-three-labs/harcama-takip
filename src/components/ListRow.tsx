@@ -6,11 +6,12 @@ export interface ListRowProps {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   value?: React.ReactNode;
+  left?: React.ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
 }
 
-export function ListRow({ title, subtitle, value, onPress, onLongPress }: ListRowProps) {
+export function ListRow({ title, subtitle, value, left, onPress, onLongPress }: ListRowProps) {
   const { theme } = useTheme();
 
   const styles = useMemo(
@@ -27,6 +28,9 @@ export function ListRow({ title, subtitle, value, onPress, onLongPress }: ListRo
       },
       left: {
         flex: 1,
+        flexDirection: 'row' as const,
+        alignItems: 'center' as const,
+        gap: 12,
       },
       titleText: {
         fontSize: 15,
@@ -48,14 +52,21 @@ export function ListRow({ title, subtitle, value, onPress, onLongPress }: ListRo
   return (
     <TouchableOpacity style={[styles.row as any]} onPress={onPress} onLongPress={onLongPress}>
       <View style={[styles.left as any]}>
-        <Text style={[styles.titleText as any]}>{title}</Text>
-        {subtitle && <Text style={[styles.left as any, styles.subtitleText as any]}>{subtitle}</Text>}
+        {left}
+        <View>
+          <Text style={[styles.titleText as any]}>{title}</Text>
+          {subtitle && <Text style={[styles.subtitleText as any]}>{subtitle}</Text>}
+        </View>
       </View>
       {value ? (
         <View style={{ marginLeft: 8 }}>
           <Text style={[styles.rightValue as any]}>{value}</Text>
         </View>
-      ) : null}
+      ) : (
+        <Ionicons name="chevron-forward-outline" size={20} color={theme.colors.textMuted} />
+      )}
     </TouchableOpacity>
   );
 }
+
+import { Ionicons } from '@expo/vector-icons';
