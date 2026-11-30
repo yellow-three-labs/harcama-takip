@@ -4,6 +4,7 @@ import {
   expandInstallments,
   lastMonthsTotals,
   monthlyTotals,
+  periodTotals,
   type InstallmentReportItem,
   type SplitEntry,
 } from '../reports';
@@ -377,6 +378,28 @@ describe('taksitli gider raporları', () => {
     expect(categoryBreakdown([deleted], [], '2026-11', items)).toEqual([]);
   });
 
+  it('gün ve hafta dönemlerinde taksit kalemi kesim tarihine düşer', () => {
+    const transactions = [installmentPurchase('2026-11-10')];
+    const items = planItems('plan-1', scheduleFor('2026-11-10', 2));
+
+    const daily = periodTotals(transactions, 'day', new Date(2026, 10, 15, 12), 1, items);
+    expect(daily).toHaveLength(1);
+    expect(daily[0]).toMatchObject({
+      key: '2026-11-15',
+      incomeMinor: 0,
+      expenseMinor: 300000,
+    });
+
+    // 15 Kasım 2026 Pazar; Pazartesi başlangıçlı hafta 9 Kasım'da başlar.
+    const weekly = periodTotals(transactions, 'week', new Date(2026, 10, 15, 12), 1, items);
+    expect(weekly[0].start).toEqual(new Date(2026, 10, 9));
+    expect(weekly[0].expenseMinor).toBe(300000);
+
+    // 16 Kasım'da başlayan haftada ilk taksit yoktur, ikinci taksit Aralık'tadır.
+    const nextWeek = periodTotals(transactions, 'week', new Date(2026, 10, 16, 12), 1, items);
+    expect(nextWeek[0].expenseMinor).toBe(0);
+  });
+
   it('kategori dağılımında yalnız o ayın taksit kalemi ve ana işlemin kategorisi sayılır', () => {
     const transactions = [
       installmentPurchase('2026-11-10'),
@@ -393,5 +416,85 @@ describe('taksitli gider raporları', () => {
     expect(categoryBreakdown(transactions, splits, '2026-12', items)).toEqual([
       { categoryId: 'alisveris', amountMinor: 100000, percentage: 100 },
     ]);
+  });
+});
+
+describe('periodTotals', () => {
+  it('gün sınırında 23:59 ile 00:00 ayrı günlere düşer', () => {
+    const transactions: ReportEntry[] = [
+      reportEntry({ type: 'expense', amountMinor: 1000, date: new Date(2026, 10, 29, 23, 59) }),
+      reportEntry({ type: 'income', amountMinor: 2000, date: new Date(2026, 10, 30, 0, 0) }),
+    ];
+
+    const result = periodTotals(transactions, 'day', new Date(2026, 10, 30, 12), 2);
+
+    expect(result.map((item) => item.key)).toEqual(['2026-11-29', '2026-11-30']);
+    expect(result[0]).toMatchObject({ incomeMinor: 0, expenseMinor: 1000 });
+    expect(result[1]).toMatchObject({ incomeMinor: 2000, expenseMinor: 0 });
+    expect(result[1].start).toEqual(new Date(2026, 10, 30));
+  });
+
+  it('Pazar gecesi ile Pazartesi sabahı ayrı haftalara düşer', () => {
+    const transactions: ReportEntry[] = [
+      reportEntry({ type: 'expense', amountMinor: 1000, date: new Date(2026, 10, 29, 23, 59) }),
+      reportEntry({ type: 'income', amountMinor: 2000, date: new Date(2026, 10, 30, 0, 0) }),
+    ];
+
+    const result = periodTotals(transactions, 'week', new Date(2026, 11, 2, 12), 2);
+
+    expect(result.map((item) => item.key)).toEqual(['2026-11-23', '2026-11-30']);
+    expect(result[0]).toMatchObject({ incomeMinor: 0, expenseMinor: 1000 });
+    expect(result[1]).toMatchObject({ incomeMinor: 2000, expenseMinor: 0 });
+    expect(result[0].start).toEqual(new Date(2026, 10, 23));
+    expect(result[1].start).toEqual(new Date(2026, 10, 30));
+  });
+
+  it('ay sınırında ayın son günü ile ilk günü ayırır', () => {
+    const transactions: ReportEntry[] = [
+      reportEntry({ type: 'expense', amountMinor: 1000, date: new Date(2026, 9, 31, 23, 59) }),
+      reportEntry({ type: 'income', amountMinor: 2000, date: new Date(2026, 10, 1, 0, 0) }),
+    ];
+
+    const result = periodTotals(transactions, 'month', new Date(2026, 10, 20), 3);
+
+    expect(result.map((item) => item.key)).toEqual(['2026-09', '2026-10', '2026-11']);
+    expect(result[1]).toMatchObject({ incomeMinor: 0, expenseMinor: 1000 });
+    expect(result[2]).toMatchObject({ incomeMinor: 2000, expenseMinor: 0 });
+  });
+
+  it('ay dönemi lastMonthsTotals ile aynı sonucu verir', () => {
+    const transactions: ReportEntry[] = [
+      reportEntry({ type: 'income', amountMinor: 500000, date: '2026-09-01' }),
+      reportEntry({ type: 'expense', amountMinor: 120000, date: '2026-09-14' }),
+      reportEntry({ type: 'expense', amountMinor: 30000, date: '2026-10-02' }),
+      reportEntry({ type: 'income', amountMinor: 20000, date: '2026-11-28' }),
+      reportEntry({ type: 'transfer', amountMinor: 77000, date: '2026-10-10' }),
+    ];
+
+    const periods = periodTotals(transactions, 'month', new Date(2026, 10, 1), 3).map(
+      ({ key, incomeMinor, expenseMinor }) => ({ month: key, incomeMinor, expenseMinor }),
+    );
+
+    expect(periods).toEqual(lastMonthsTotals(transactions, '2026-11', 3));
+  });
+
+  it('transferleri saymaz, boş dönemleri sıfırla listeye koyar', () => {
+    const transactions: ReportEntry[] = [
+      reportEntry({ type: 'transfer', amountMinor: 90000, date: new Date(2026, 10, 29, 12) }),
+      reportEntry({ type: 'expense', amountMinor: 1000, date: new Date(2026, 10, 30, 12) }),
+    ];
+
+    const result = periodTotals(transactions, 'day', new Date(2026, 10, 30, 12), 3);
+
+    expect(result.map((item) => item.key)).toEqual(['2026-11-28', '2026-11-29', '2026-11-30']);
+    expect(result.map((item) => item.expenseMinor)).toEqual([0, 0, 1000]);
+    expect(result.map((item) => item.incomeMinor)).toEqual([0, 0, 0]);
+  });
+
+  it('geçersiz bitiş tarihini ve dönem sayısını reddeder', () => {
+    expect(() => periodTotals([], 'day', new Date(Number.NaN), 1)).toThrow(/tarih/);
+    for (const count of [0, -1, 1.5, Number.NaN, '3' as unknown as number]) {
+      expect(() => periodTotals([], 'week', new Date(2026, 10, 30), count)).toThrow(/tamsayı/);
+    }
   });
 });

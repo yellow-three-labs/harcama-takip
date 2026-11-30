@@ -1,4 +1,14 @@
-import { format, isValid, parseISO } from 'date-fns';
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  format,
+  isValid,
+  parseISO,
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+} from 'date-fns';
 
 import { sumMinor } from './money';
 import type { LedgerEntry } from './types';
@@ -53,6 +63,18 @@ export interface CategoryTotal {
 
 export interface MonthTotal {
   month: string;
+  incomeMinor: number;
+  expenseMinor: number;
+}
+
+/** Çubuk grafiğin dönem birimi: gün, Pazartesi başlangıçlı hafta veya takvim ayı. */
+export type PeriodGranularity = 'day' | 'week' | 'month';
+
+export interface PeriodTotal {
+  /** Gün/hafta için YYYY-MM-DD (başlangıç günü), ay için YYYY-MM. */
+  key: string;
+  /** Dönemin yerel saatle başlangıcı (gün 00:00, Pazartesi 00:00, ayın 1'i). */
+  start: Date;
   incomeMinor: number;
   expenseMinor: number;
 }
@@ -204,6 +226,72 @@ export function categoryBreakdown(
     .sort((left, right) => right.amountMinor - left.amountMinor);
 }
 
+function startOfPeriod(date: Date, granularity: PeriodGranularity): Date {
+  if (granularity === 'day') return startOfDay(date);
+  if (granularity === 'week') return startOfWeek(date, { weekStartsOn: 1 });
+  return startOfMonth(date);
+}
+
+function shiftPeriod(date: Date, granularity: PeriodGranularity, amount: number): Date {
+  if (granularity === 'day') return addDays(date, amount);
+  if (granularity === 'week') return addWeeks(date, amount);
+  return addMonths(date, amount);
+}
+
+function periodKey(date: Date, granularity: PeriodGranularity): string {
+  if (granularity === 'month') return format(date, 'yyyy-MM');
+  return format(startOfPeriod(date, granularity), 'yyyy-MM-dd');
+}
+
+/**
+ * Bitiş dönemi dahil geriye doğru `count` dönemin gelir/gider toplamı.
+ * Gün yerel gece yarısında, hafta Pazartesi, ayın 1'inde başlar; transferler ve
+ * silinmişler sayılmaz, taksitler kesim tarihlerine yazılır (eskiden yeniye).
+ */
+export function periodTotals(
+  transactions: readonly ReportTransaction[],
+  granularity: PeriodGranularity,
+  endDate: Date,
+  count: number,
+  installmentItems: readonly InstallmentReportItem[] = [],
+): PeriodTotal[] {
+  if (!(endDate instanceof Date) || !isValid(endDate)) {
+    throw new TypeError(`Geçersiz bitiş tarihi: ${String(endDate)}`);
+  }
+  if (!Number.isSafeInteger(count) || count < 1) {
+    throw new TypeError(`Dönem sayısı pozitif bir tamsayı olmalıdır: ${String(count)}`);
+  }
+
+  const lastStart = startOfPeriod(endDate, granularity);
+  const starts = Array.from({ length: count }, (_, index) =>
+    shiftPeriod(lastStart, granularity, index - (count - 1)),
+  );
+
+  const buckets = new Map<string, { incomes: number[]; expenses: number[] }>();
+  for (const start of starts) buckets.set(periodKey(start, granularity), { incomes: [], expenses: [] });
+
+  for (const transaction of expandInstallments(transactions, installmentItems)) {
+    if (transaction.type === 'transfer') continue;
+
+    const bucket = buckets.get(periodKey(transaction.date, granularity));
+    if (!bucket) continue;
+
+    if (transaction.type === 'income') bucket.incomes.push(transaction.amountMinor);
+    if (transaction.type === 'expense') bucket.expenses.push(transaction.amountMinor);
+  }
+
+  return starts.map((start) => {
+    const key = periodKey(start, granularity);
+    const bucket = buckets.get(key)!;
+    return {
+      key,
+      start,
+      incomeMinor: sumMinor(bucket.incomes),
+      expenseMinor: sumMinor(bucket.expenses),
+    };
+  });
+}
+
 /** Bitiş ayı dahil geriye doğru count ayın gelir/gider toplamı (eskiden yeniye). */
 export function lastMonthsTotals(
   transactions: readonly ReportTransaction[],
@@ -218,35 +306,9 @@ export function lastMonthsTotals(
 
   // parseISO yerine yerel takvimle ay başı üretilir; UTC kayması ay anahtarını değiştirmez.
   const [yearText, monthText] = endMonth.split('-');
-  const firstOfEndMonth = new Date(0, Number(monthText) - 1, 1);
-  firstOfEndMonth.setFullYear(Number(yearText));
+  const firstOfEndMonth = new Date(Number(yearText), Number(monthText) - 1, 1);
 
-  const months = Array.from({ length: count }, (_, index) => {
-    const date = new Date(firstOfEndMonth.getTime());
-    date.setMonth(date.getMonth() - (count - 1 - index));
-    return format(date, 'yyyy-MM');
-  });
-
-  const buckets = new Map<string, { incomes: number[]; expenses: number[] }>();
-  for (const month of months) buckets.set(month, { incomes: [], expenses: [] });
-
-  for (const transaction of expandInstallments(transactions, installmentItems)) {
-    if (transaction.type === 'transfer') continue;
-
-    const month = format(transaction.date, 'yyyy-MM');
-    const bucket = buckets.get(month);
-    if (!bucket) continue;
-
-    if (transaction.type === 'income') bucket.incomes.push(transaction.amountMinor);
-    if (transaction.type === 'expense') bucket.expenses.push(transaction.amountMinor);
-  }
-
-  return months.map((month) => {
-    const bucket = buckets.get(month)!;
-    return {
-      month,
-      incomeMinor: sumMinor(bucket.incomes),
-      expenseMinor: sumMinor(bucket.expenses),
-    };
-  });
+  return periodTotals(transactions, 'month', firstOfEndMonth, count, installmentItems).map(
+    ({ key, incomeMinor, expenseMinor }) => ({ month: key, incomeMinor, expenseMinor }),
+  );
 }
