@@ -6,6 +6,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import migrations from '@/drizzle/migrations';
 import AppButton from '@/src/components/AppButton';
+import { ThemeProvider } from '@/src/theme';
 import { getDatabase, type AppDatabase } from '@/src/db/client';
 import { seedCategories, seedDefaultAccount } from '@/src/db/seed';
 import { DatabaseContext } from '@/src/features/bootstrap/DatabaseContext';
@@ -47,10 +48,7 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
     <DatabaseContext.Provider value={db}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="transaction/new"
-          options={{ title: 'İşlem ekle', presentation: 'modal' }}
-        />
+        <Stack.Screen name="transaction/new" options={{ title: 'İşlem ekle', presentation: 'modal' }} />
         <Stack.Screen
           name="transaction/[id]"
           options={{ title: 'İşlemi düzenle', presentation: 'modal' }}
@@ -73,12 +71,11 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
         <Stack.Screen name="trash" options={{ title: 'Silinenler' }} />
         <Stack.Screen name="categories" options={{ title: 'Kategoriler' }} />
       </Stack>
-      <StatusBar style="dark" />
     </DatabaseContext.Provider>
   );
 }
 
-export default function RootLayout() {
+function InnerRootLayout() {
   const gate = useBiometricGate();
   const [db, setDb] = useState<AppDatabase | null>(null);
   const [dbError, setDbError] = useState<Error | null>(null);
@@ -111,6 +108,14 @@ export default function RootLayout() {
 
   if (dbError) return <Mesaj>Veritabanı açılamadı: {dbError.message}</Mesaj>;
   return <HazirUygulama db={db!} />;
+}
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <InnerRootLayout />
+    </ThemeProvider>
+  );
 }
 
 const styles = StyleSheet.create({

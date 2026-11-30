@@ -21,6 +21,8 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { SegmentedControl } from '@/src/components/SegmentedControl';
+import { useTheme } from '@/src/theme';
 import { parseBackup, serializeBackup, accountInsertFromBackup } from '@/src/lib/backup';
 import { toTransactionsCsv } from '@/src/lib/csv';
 import { toUserMessage } from '@/src/lib/errors';
@@ -56,6 +58,7 @@ export default function AyarlarEkrani() {
   const [busy, setBusy] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(true);
   const [enrolledLevel, setEnrolledLevel] = useState<SecurityLevel | null>(null);
+  const { preference, setPreference } = useTheme();
 
   useEffect(() => {
     void SecureStore.getItemAsync(BIOMETRIC_SETTING_KEY).then((value) => {
@@ -251,9 +254,26 @@ export default function AyarlarEkrani() {
     }
   }
 
+  async function handleAppearanceChange(value: string) {
+    await setPreference(value as 'light' | 'dark' | 'system');
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
       {busy ? <ActivityIndicator /> : null}
+      <Text style={styles.heading}>Görünüm</Text>
+      <SegmentedControl
+        options={['Sistem', 'Açık', 'Karanlık']}
+        value={preference === 'system' ? 'Sistem' : preference === 'dark' ? 'Karanlık' : 'Açık'}
+        onChange={(value) =>
+          value === 'Sistem' ? handleAppearanceChange('system') : value === 'Karanlık' ? handleAppearanceChange('dark') : handleAppearanceChange('light')
+        }
+        label="Görünüm modu"
+      />
+      <Text style={styles.hint}>
+        Sistem seçildiğinde telefonun ekran temasını takip eder.
+      </Text>
+
       <Text style={styles.heading}>Güvenlik</Text>
       <View style={styles.toggleRow}>
         <Text style={styles.label}>Uygulama kilidi</Text>

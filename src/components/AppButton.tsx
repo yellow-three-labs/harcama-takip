@@ -1,4 +1,6 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, Text } from 'react-native';
+import { useTheme } from '@/src/theme';
 
 type AppButtonProps = {
   title: string;
@@ -20,7 +22,50 @@ export default function AppButton({
   danger = false,
   disabled = false,
 }: AppButtonProps) {
-  const highlighted = selected || primary || danger;
+  const { theme } = useTheme();
+
+  const styles = useMemo(
+    () => ({
+      button: {
+        minHeight: 44,
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        borderRadius: theme.radius.md,
+        alignItems: 'center' as const,
+        justifyContent: 'center' as const,
+        borderWidth: 1,
+        backgroundColor: theme.colors.surfaceAlt as string,
+        borderColor: theme.colors.border as string,
+      },
+      label: {
+        fontSize: 15,
+        fontWeight: '600' as const,
+      },
+      selected: {
+        backgroundColor: theme.colors.primarySoft as string,
+        borderColor: theme.colors.primary as string,
+      },
+      primary: {
+        backgroundColor: theme.colors.primary as string,
+        borderColor: theme.colors.primary as string,
+      },
+      danger: {
+        backgroundColor: theme.colors.danger as string,
+        borderColor: theme.colors.danger as string,
+      },
+      pressed: { opacity: 0.75 },
+      disabled: { opacity: 0.5 },
+    }),
+    [theme]
+  );
+
+  // Yüksek kontrastlı yazı rengi hesapla
+  let labelColor = theme.colors.text as string;
+  if (primary || danger) {
+    labelColor = theme.colors.textOnPrimary as string;
+  } else if (selected) {
+    labelColor = theme.colors.primary as string;
+  }
 
   return (
     <Pressable
@@ -35,29 +80,8 @@ export default function AppButton({
         danger && styles.danger,
         pressed && styles.pressed,
         disabled && styles.disabled,
-      ]}>
-      <Text style={[styles.label, highlighted && styles.highlightedLabel]}>{title}</Text>
+      ] as any}>
+      <Text style={[styles.label as any, { color: labelColor as any }]}>{title}</Text>
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#e5e7eb',
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-  },
-  selected: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  primary: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
-  danger: { backgroundColor: '#b91c1c', borderColor: '#b91c1c' },
-  pressed: { opacity: 0.75 },
-  disabled: { opacity: 0.5 },
-  label: { fontSize: 15, fontWeight: '600', color: '#1f2937' },
-  highlightedLabel: { color: '#ffffff' },
-});

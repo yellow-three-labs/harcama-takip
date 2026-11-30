@@ -1,0 +1,61 @@
+import { useMemo } from 'react';
+import { View, Text, TouchableOpacity } from 'react-native';
+import { useTheme } from '@/src/theme';
+
+export interface ListRowProps {
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  value?: React.ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+}
+
+export function ListRow({ title, subtitle, value, onPress, onLongPress }: ListRowProps) {
+  const { theme } = useTheme();
+
+  const styles = useMemo(
+    () => ({
+      row: {
+        flexDirection: 'row' as const,
+        alignItems: 'center' as const,
+        justifyContent: 'space-between' as const,
+        minHeight: 56,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: theme.colors.border as string,
+      },
+      left: {
+        flex: 1,
+      },
+      titleText: {
+        fontSize: 15,
+        fontWeight: '600' as const,
+        color: theme.colors.text as string,
+      },
+      subtitleText: {
+        fontSize: 12,
+        color: theme.colors.textMuted as string,
+      },
+      rightValue: {
+        color: theme.colors.text as string,
+        fontSize: 15,
+      },
+    }),
+    [theme]
+  );
+
+  return (
+    <TouchableOpacity style={[styles.row as any]} onPress={onPress} onLongPress={onLongPress}>
+      <View style={[styles.left as any]}>
+        <Text style={[styles.titleText as any]}>{title}</Text>
+        {subtitle && <Text style={[styles.left as any, styles.subtitleText as any]}>{subtitle}</Text>}
+      </View>
+      {value ? (
+        <View style={{ marginLeft: 8 }}>
+          <Text style={[styles.rightValue as any]}>{value}</Text>
+        </View>
+      ) : null}
+    </TouchableOpacity>
+  );
+}
