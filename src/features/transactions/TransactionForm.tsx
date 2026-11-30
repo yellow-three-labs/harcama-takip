@@ -7,6 +7,7 @@ import { isNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -124,6 +125,7 @@ export default function TransactionForm({
   ];
   const effectiveAccountId = accountId ?? accountList[0]?.id ?? null;
   const selectedAccount = accountList.find((account) => account.id === effectiveAccountId) ?? null;
+  const hasNoAccounts = accountList.length === 0;
   const cardAccount =
     type === 'expense' &&
     selectedAccount?.type === 'credit_card' &&
@@ -209,7 +211,23 @@ export default function TransactionForm({
     });
   }
 
+  function goToAccounts() {
+    router.dismissAll();
+    router.replace('/(tabs)/accounts');
+  }
+
+  function showNoAccountAlert() {
+    Alert.alert('Hesap yok', 'İşlem eklemek için önce bir hesap ekleyin.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Hesap ekle', onPress: goToAccounts },
+    ]);
+  }
+
   async function handleSave() {
+    if (hasNoAccounts) {
+      showNoAccountAlert();
+      return;
+    }
     if (!canSave || amountMinor == null || effectiveAccountId == null) return;
     setSaving(true);
     try {
@@ -251,6 +269,13 @@ export default function TransactionForm({
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      {hasNoAccounts ? (
+        <View style={styles.warningBox}>
+          <Text style={styles.warningText}>İşlem eklemek için önce bir hesap gerekiyor.</Text>
+          <AppButton title="Hesap ekle" onPress={goToAccounts} />
+        </View>
+      ) : null}
+
       <Text style={styles.heading}>İşlem türü</Text>
       <View style={styles.row}>
         {TYPE_OPTIONS.map((option) => (
@@ -288,8 +313,8 @@ export default function TransactionForm({
           />
         ))}
       </View>
-      {accountList.length === 0 ? (
-        <Text style={styles.hint}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
+      {hasNoAccounts ? (
+        <Text style={styles.hint}>İşlem kaydetmek için önce bir hesap ekleyin.</Text>
       ) : null}
 
       {type === 'transfer' ? (
@@ -457,6 +482,13 @@ export default function TransactionForm({
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 100, gap: 8, backgroundColor: '#ffffff' },
+  warningBox: {
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#fef3c7',
+    gap: 8,
+  },
+  warningText: { color: '#92400e', fontSize: 14, fontWeight: '600' },
   heading: { fontSize: 16, fontWeight: '700', marginTop: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
