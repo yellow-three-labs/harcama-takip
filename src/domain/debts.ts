@@ -68,6 +68,17 @@ export const debtMoveDirection: Readonly<Record<DebtMoveKind, DebtDirection>> = 
   payment_received: 'from_person',
 };
 
+/**
+ * Kişi ekleme formundaki iki kayıt seçeneğinin, seçilen yöne göre sonucu
+ * doğrudan söyleyen etiketleri. `keep` eski borç (hesaba dokunmaz),
+ * `affect` şimdi gerçekleşen hareket (parayı hesaptan/hesaba taşır).
+ */
+export function debtAccountEffectLabels(side: DebtSide): { affect: string; keep: string } {
+  return side === 'owed_to_me'
+    ? { affect: 'Hesabımdan düşülsün', keep: 'Hesabımdan düşülmesin' }
+    : { affect: 'Hesabıma eklensin', keep: 'Hesabıma eklenmesin' };
+}
+
 /** "Bana borçlu ₺x" pozitif, "Ben borçluyum ₺x" negatif açılış bakiyesi yazar. */
 export function openingBalanceForDebt(side: DebtSide, amountMinor: number): number {
   return side === 'owed_to_me' ? amountMinor : -amountMinor;

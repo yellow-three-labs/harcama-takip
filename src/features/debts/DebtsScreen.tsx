@@ -27,7 +27,12 @@ import {
   type PersonDebtMode,
 } from '@/src/db/repositories/accounts';
 import { transactions as transactionsTable } from '@/src/db/schema';
-import { summarizeDebts, type DebtRow, type DebtSide } from '@/src/domain/debts';
+import {
+  debtAccountEffectLabels,
+  summarizeDebts,
+  type DebtRow,
+  type DebtSide,
+} from '@/src/domain/debts';
 import { formatTRY, parseTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
@@ -86,6 +91,9 @@ export default function DebtsScreen() {
   const summary = summarizeDebts(people ?? [], transactionRows ?? []);
   const accountList = moneyAccounts ?? [];
   const effectiveAccountId = accountId ?? accountList[0]?.id ?? null;
+  const effectiveAccountName =
+    accountList.find((account) => account.id === effectiveAccountId)?.name ?? null;
+  const effectLabels = debtAccountEffectLabels(side);
   const parsedAmountMinor = (() => {
     try {
       return amount.trim() ? Math.abs(parseTRY(amount.trim())) : 0;
@@ -193,27 +201,26 @@ export default function DebtsScreen() {
           </Pressable>
           {hasAmount ? (
             <>
-              <Text style={styles.label}>Kayıt şekli</Text>
+              <Text style={styles.label}>Hesabıma etkisi</Text>
               <View style={styles.actionRow}>
                 <AppButton
-                  title="Eski borç"
-                  selected={mode === 'opening'}
-                  onPress={() => setMode('opening')}
-                />
-                <AppButton
-                  title="Şimdi verdim / aldım"
+                  title={effectLabels.affect}
                   selected={mode === 'now'}
                   onPress={() => setMode('now')}
                 />
+                <AppButton
+                  title={effectLabels.keep}
+                  selected={mode === 'opening'}
+                  onPress={() => setMode('opening')}
+                />
               </View>
-              <Text style={styles.hint}>
-                {mode === 'opening'
-                  ? 'Hesaplarınızı etkilemez.'
-                  : 'Para seçtiğiniz hesaptan çıkar / hesaba girer.'}
-              </Text>
-              {mode === 'now' ? (
+              {mode === 'opening' ? (
+                <Text style={styles.hint}>
+                  Eski bir borç olarak kaydedilir; hesaplarınız değişmez.
+                </Text>
+              ) : (
                 <>
-                  <Text style={styles.label}>Para hesabı</Text>
+                  <Text style={styles.label}>Hangi hesap?</Text>
                   <View style={styles.actionRow}>
                     {accountList.map((account) => (
                       <AppButton
@@ -228,9 +235,19 @@ export default function DebtsScreen() {
                     <Text style={styles.warning}>
                       Önce Hesaplar sekmesinden bir hesap ekleyin; hesap olmadan kaydedilemez.
                     </Text>
+                  ) : effectiveAccountName ? (
+                    <Text
+                      style={[
+                        styles.preview,
+                        side === 'owed_to_me' ? styles.expense : styles.income,
+                      ]}>
+                      {side === 'owed_to_me'
+                        ? `${formatTRY(parsedAmountMinor)} ${effectiveAccountName} hesabınızdan düşülecek.`
+                        : `${formatTRY(parsedAmountMinor)} ${effectiveAccountName} hesabınıza eklenecek.`}
+                    </Text>
                   ) : null}
                 </>
-              ) : null}
+              )}
             </>
           ) : null}
           <TextInput
@@ -358,6 +375,7 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   label: { fontSize: 13, color: '#6b7280', marginTop: 4 },
   hint: { fontSize: 12, color: '#6b7280' },
+  preview: { fontSize: 13, fontWeight: '600' },
   warning: { fontSize: 12, color: '#b91c1c', fontWeight: '600' },
   dateField: {
     minHeight: 48,

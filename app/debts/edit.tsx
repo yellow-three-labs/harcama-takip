@@ -78,6 +78,7 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
       <TextInput style={styles.input} placeholder="Kişi adı" value={name} onChangeText={setName} />
 
       <Text style={styles.label}>Eski borç</Text>
+      <Text style={styles.hint}>Hesaplarınızı etkilemeyen başlangıç borcu.</Text>
       <View style={styles.row}>
         <AppButton
           title="Bana borçlu"
@@ -184,6 +185,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   message: { fontSize: 15, textAlign: 'center', color: '#4b5563' },
   label: { fontSize: 13, color: '#6b7280', marginTop: 4 },
+  hint: { fontSize: 12, color: '#6b7280' },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dateField: {

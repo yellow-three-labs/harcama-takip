@@ -1,4 +1,5 @@
 import {
+  debtAccountEffectLabels,
   debtBalanceAfter,
   debtMoveForSide,
   debtOverpaymentMinor,
@@ -152,5 +153,21 @@ describe('borç hareketi yönü', () => {
     expect(debtOverpaymentMinor(-50000, 'payment_made', 70000)).toBe(20000);
     expect(debtOverpaymentMinor(0, 'lend', 70000)).toBe(0);
     expect(debtOverpaymentMinor(100000, 'borrow', 70000)).toBe(0);
+  });
+});
+
+describe('debtAccountEffectLabels', () => {
+  it('bana borçlu yönünde hesaptan düşmeyi söyler', () => {
+    expect(debtAccountEffectLabels('owed_to_me')).toEqual({
+      affect: 'Hesabımdan düşülsün',
+      keep: 'Hesabımdan düşülmesin',
+    });
+  });
+
+  it('ben borçluyum yönünde hesaba eklemeyi söyler', () => {
+    expect(debtAccountEffectLabels('i_owe')).toEqual({
+      affect: 'Hesabıma eklensin',
+      keep: 'Hesabıma eklenmesin',
+    });
   });
 });
