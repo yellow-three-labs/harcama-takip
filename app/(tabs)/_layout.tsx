@@ -8,7 +8,6 @@ const TAB_ICONS = {
   transactions: 'list-outline',
   accounts: 'wallet-outline',
   reports: 'pie-chart-outline',
-  borclar: 'people-outline',
 } as const;
 
 import type { ThemeColors } from '@/src/theme';
@@ -68,13 +67,6 @@ export default function TabLayout() {
         options={{
           title: 'Raporlar',
           tabBarIcon: ({ color, size }) => <TabIcon name="reports" themeColors={theme.colors} color={color} size={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="borclar"
-        options={{
-          title: 'Borçlar',
-          tabBarIcon: ({ color, size }) => <TabIcon name="borclar" themeColors={theme.colors} color={color} size={size} />,
         }}
       />
     </Tabs>
