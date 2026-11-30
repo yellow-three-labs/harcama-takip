@@ -12,6 +12,9 @@ export const CHART_PADDING = 48;
 export const Y_AXIS_WIDTH = 35;
 export const MONTH_COUNT = 6;
 export const PAIR_SPACING = 2;
+/** Kaydırılabilir grafikte 14–24 dönemin okunabilir kalması için sabit çubuk. */
+export const SCROLL_BAR_WIDTH = 10;
+export const SCROLL_PERIOD_SPACING = 12;
 /** Yuvarlamadan kaynaklanan taşmalara bırakılan kenar payı. */
 const EDGE_MARGIN = 8;
 
@@ -80,4 +83,48 @@ export function getBarLayout(chartWidth: number, monthCount = MONTH_COUNT): BarL
     labelWidth: 2 * barWidth + PAIR_SPACING,
     totalWidth: contentWidth(monthCount, barWidth, monthSpacing),
   };
+}
+
+/**
+ * Gün/hafta/ay seçicide kullanılan kaydırılabilir yerleşim. Çubuk genişliği ve
+ * aralık dönem sayısından bağımsız sabittir; içerik ekrandan genişse yatay
+ * kaydırılır ve açılışta en sağdaki (bugünkü) döneme gidilir.
+ */
+export function getScrollableBarLayout(chartWidth: number, periodCount: number): BarLayout {
+  if (!Number.isFinite(chartWidth) || chartWidth <= 0) {
+    throw new Error('Grafik genişliği pozitif bir sayı olmalı');
+  }
+  if (!Number.isInteger(periodCount) || periodCount < 1) {
+    throw new Error('Dönem sayısı pozitif bir tam sayı olmalı');
+  }
+
+  return {
+    chartWidth: chartWidth - Y_AXIS_WIDTH,
+    barWidth: SCROLL_BAR_WIDTH,
+    pairSpacing: PAIR_SPACING,
+    monthSpacing: SCROLL_PERIOD_SPACING,
+    labelWidth: 2 * SCROLL_BAR_WIDTH + PAIR_SPACING,
+    totalWidth: contentWidth(periodCount, SCROLL_BAR_WIDTH, SCROLL_PERIOD_SPACING),
+  };
+}
+
+/**
+ * Çubuk grafiğin TL cinsinden üst sınırı. Tepe değeri, 4 bölmeye bölündüğünde
+ * eksen etiketleri anlamlı kalacak bir adıma (100/500/1000/5000…) yuvarlar.
+ */
+const CHART_STEPS_TL = [
+  50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000,
+  500_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000,
+] as const;
+
+export function chartMaxValue(peakMinor: number): number {
+  if (!Number.isSafeInteger(peakMinor) || peakMinor < 0) {
+    throw new TypeError(`Tepe değeri negatif olmayan bir tamsayı kuruş olmalıdır: ${peakMinor}`);
+  }
+  const peakTl = peakMinor / 100;
+  const target = Math.max(peakTl, 100);
+  const step =
+    CHART_STEPS_TL.find((candidate) => candidate * 4 >= target) ??
+    Math.ceil(target / 4 / 1_000) * 1_000;
+  return step * 4;
 }
