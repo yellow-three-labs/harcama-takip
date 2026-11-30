@@ -65,6 +65,10 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
           name="debts/move"
           options={{ title: 'Borç hareketi', presentation: 'modal' }}
         />
+        <Stack.Screen
+          name="debts/edit"
+          options={{ title: 'Kişiyi düzenle', presentation: 'modal' }}
+        />
         <Stack.Screen name="settings" options={{ title: 'Ayarlar' }} />
         <Stack.Screen name="trash" options={{ title: 'Silinenler' }} />
       </Stack>

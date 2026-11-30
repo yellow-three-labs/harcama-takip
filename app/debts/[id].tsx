@@ -4,9 +4,10 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -38,6 +39,7 @@ export default function KisiDetayEkrani() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const db = useDatabase();
+  const [menuVisible, setMenuVisible] = useState(false);
 
   const { data: personRows } = useLiveQuery(
     db.select().from(accountsTable).where(and(eq(accountsTable.id, id), isNull(accountsTable.deletedAt))),
@@ -87,23 +89,24 @@ export default function KisiDetayEkrani() {
         : 'Hesaplaşıldı';
 
   function openMenu() {
-    Alert.alert('Kişi seçenekleri', `"${person!.name}" için işlem seçin.`, [
-      {
-        text: 'Arşivle',
-        onPress: () => {
-          void archiveAccount(db, person!.id).catch((cause: unknown) =>
-            Alert.alert('Arşivlenemedi', toUserMessage(cause)),
-          );
-        },
-      },
-      {
-        text: 'Sil',
-        style: 'destructive',
-        onPress: () =>
-          confirmDeleteAccount(db, person!.id, person!.name, entries.length, true),
-      },
-      { text: 'Vazgeç', style: 'cancel' },
-    ]);
+    setMenuVisible(true);
+  }
+
+  function handleArchive() {
+    setMenuVisible(false);
+    void archiveAccount(db, person!.id).catch((cause: unknown) =>
+      Alert.alert('Arşivlenemedi', toUserMessage(cause)),
+    );
+  }
+
+  function handleDelete() {
+    setMenuVisible(false);
+    confirmDeleteAccount(db, person!.id, person!.name, entries.length, true);
+  }
+
+  function handleEdit() {
+    setMenuVisible(false);
+    router.push({ pathname: '/debts/edit', params: { personId: person!.id } });
   }
 
   function openMove(kind: DebtMoveKind) {
@@ -129,6 +132,28 @@ export default function KisiDetayEkrani() {
           <Ionicons name="ellipsis-vertical" size={20} color="#374151" />
         </Pressable>
       </View>
+
+      <Modal
+        transparent
+        visible={menuVisible}
+        animationType="fade"
+        onRequestClose={() => setMenuVisible(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kişi seçeneklerini kapat"
+            style={StyleSheet.absoluteFill}
+            onPress={() => setMenuVisible(false)}
+          />
+          <View style={styles.menuSheet}>
+            <Text style={styles.menuTitle}>Kişi seçenekleri</Text>
+            <AppButton title="Düzenle" onPress={handleEdit} />
+            <AppButton title="Arşivle" onPress={handleArchive} />
+            <AppButton title="Sil" danger onPress={handleDelete} />
+            <AppButton title="Vazgeç" onPress={() => setMenuVisible(false)} />
+          </View>
+        </View>
+      </Modal>
 
       <Text style={styles.section}>Hareket ekle</Text>
       <View style={styles.actions}>
@@ -200,6 +225,19 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   statusInfo: { flex: 1, gap: 4 },
   menuButton: { padding: 6 },
+  modalRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 16,
+    backgroundColor: 'rgba(17, 24, 39, 0.35)',
+  },
+  menuSheet: {
+    gap: 8,
+    padding: 16,
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
+  },
+  menuTitle: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
   name: { fontSize: 20, fontWeight: '700' },
   status: { fontSize: 15, fontWeight: '600' },
   section: { fontSize: 16, fontWeight: '700', marginTop: 16 },

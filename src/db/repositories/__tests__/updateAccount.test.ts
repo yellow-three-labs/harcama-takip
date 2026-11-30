@@ -26,6 +26,27 @@ describe('updateAccount', () => {
     expect(computeBalance(updated.openingBalanceMinor, entries, account.id)).toBe(3000);
   });
 
+  it('kişinin eski borç tarihini günceller', async () => {
+    const { db } = createTestDatabase();
+    const person = await createAccount(db, {
+      name: 'Abim',
+      type: 'person',
+      openingBalanceMinor: 200000,
+      openingDate: new Date(2026, 10, 20),
+    });
+    const newDate = new Date(2026, 10, 28);
+
+    const updated = await updateAccount(db, person.id, {
+      name: 'Abim',
+      type: 'person',
+      openingBalanceMinor: 150000,
+      openingDate: newDate,
+    });
+
+    expect(updated.openingBalanceMinor).toBe(150000);
+    expect(updated.openingDate?.getTime()).toBe(newDate.getTime());
+  });
+
   it('kart alanları değişir', async () => {
     const { db } = createTestDatabase();
     const card = await createAccount(db, {

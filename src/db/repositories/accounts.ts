@@ -218,6 +218,7 @@ export async function updateAccount(
     .set({
       name: values.name,
       openingBalanceMinor: values.openingBalanceMinor,
+      openingDate: values.openingDate,
       note: values.note,
       statementDay: values.statementDay,
       dueDay: values.dueDay,
