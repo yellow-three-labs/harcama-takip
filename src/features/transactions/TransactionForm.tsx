@@ -12,6 +12,7 @@ import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -24,6 +25,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import { peopleQuery, selectableAccountsQuery } from '@/src/db/repositories/accounts';
+import { createCategory } from '@/src/db/repositories/categories';
 import type { TransactionInput } from '@/src/db/repositories/transactions';
 import { categories as categoriesTable } from '@/src/db/schema';
 import { buildInstallmentSchedule } from '@/src/domain/installments';
@@ -107,6 +109,11 @@ export default function TransactionForm({
     initial?.installment ? formatTRYInput(initial.installment.interestMinor) : '0',
   );
   const [saving, setSaving] = useState(false);
+  // Hızlı kategori ekleme modalı
+  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryIcon, setNewCategoryIcon] = useState('');
+  const [creatingCategory, setCreatingCategory] = useState(false);
 
   const { data: accountRows } = useLiveQuery(selectableAccountsQuery(db), [db]);
   // Yalnız düzenlenen borç hareketinin kişi hesabı seçiciye eklenir; yeni
@@ -333,14 +340,64 @@ export default function TransactionForm({
         <>
           <Text style={styles.heading}>Kategori</Text>
           <View style={styles.row}>
-            {relevantCategories.map((category) => (
-              <AppButton
-                key={category.id}
-                title={`${category.icon ?? ''} ${category.name}`.trim()}
-                selected={categoryId === category.id}
-                onPress={() => setCategoryId(category.id)}
-              />
-            ))}
+            {(() => {
+              // Ana kategorileri ve alt kategorileri ayrı ayrı göster
+              const parents = relevantCategories.filter((c) => c.parentId == null);
+              const children = relevantCategories.filter((c) => c.parentId != null);
+              const elements: React.ReactNode[] = [];
+
+              parents.forEach((parent) => {
+                const parentChildren = children.filter((c) => c.parentId === parent.id);
+                // Ana kategori butonu
+                elements.push(
+                  <AppButton
+                    key={parent.id}
+                    title={`${parent.icon ?? ''} ${parent.name}`.trim()}
+                    selected={categoryId === parent.id}
+                    onPress={() => setCategoryId(parent.id)}
+                  />,
+                );
+                // Alt kategoriler
+                parentChildren.forEach((child) => {
+                  elements.push(
+                    <AppButton
+                      key={child.id}
+                      title={`${child.icon ?? ''} ${parent.name} › ${child.name}`.trim()}
+                      selected={categoryId === child.id}
+                      onPress={() => setCategoryId(child.id)}
+                    />,
+                  );
+                });
+              });
+
+              // Parent'i olmayan alt kategoriler (data bozuksa)
+              const orphans = children.filter((c) => !parents.some((p) => p.id === c.parentId));
+              orphans.forEach((child) => {
+                elements.push(
+                  <AppButton
+                    key={child.id}
+                    title={`${child.icon ?? ''} ${child.name}`.trim()}
+                    selected={categoryId === child.id}
+                    onPress={() => setCategoryId(child.id)}
+                  />,
+                );
+              });
+
+              // "+ Yeni" butonu
+              elements.push(
+                <AppButton
+                  key="new-category"
+                  title="+ Yeni"
+                  onPress={() => {
+                    setNewCategoryName('');
+                    setNewCategoryIcon('');
+                    setShowNewCategory(true);
+                  }}
+                />,
+              );
+
+              return elements;
+            })()}
           </View>
         </>
       )}
@@ -478,6 +535,63 @@ export default function TransactionForm({
         />
       )}
       {footer}
+
+      {/* Hızlı kategori ekleme modalı */}
+      {showNewCategory && (
+        <View style={styles.modalOverlay} onStartShouldSetResponder={() => true}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>
+              Yeni {type === 'income' ? 'Gelir' : 'Gider'} Kategorisi
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Kategori adı"
+              value={newCategoryName}
+              onChangeText={setNewCategoryName}
+              maxLength={40}
+              autoCapitalize="words"
+              autoFocus
+            />
+            <TextInput
+              style={styles.modalInput}
+              placeholder="İkon (emoji) - isteğe bağlı"
+              value={newCategoryIcon}
+              onChangeText={setNewCategoryIcon}
+              maxLength={2}
+            />
+            <View style={styles.modalActions}>
+              <AppButton title="Vazgeç" onPress={() => setShowNewCategory(false)} />
+              <AppButton
+                title={creatingCategory ? 'Ekleniyor...' : 'Ekle ve seç'}
+                primary
+                disabled={creatingCategory || !newCategoryName.trim()}
+                onPress={async () => {
+                  const name = newCategoryName.trim();
+                  if (!name) return;
+                  setCreatingCategory(true);
+                  try {
+                    const kind = type === 'income' ? 'income' : 'expense';
+                    const category = await createCategory(db, {
+                      name,
+                      kind,
+                      icon: newCategoryIcon.trim() || undefined,
+                    });
+                    setCategoryId(category.id);
+                    setShowNewCategory(false);
+                    setNewCategoryName('');
+                    setNewCategoryIcon('');
+                    Keyboard.dismiss();
+                  } catch (cause) {
+                    Alert.alert('Kategori eklenemedi', toUserMessage(cause));
+                  } finally {
+                    setCreatingCategory(false);
+                  }
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -523,4 +637,36 @@ const styles = StyleSheet.create({
   preview: { gap: 2 },
   previewTitle: { fontWeight: '700', marginTop: 6 },
   previewRow: { fontSize: 13, color: '#374151' },
+  // Modal styles
+  modalOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    padding: 16,
+    zIndex: 100,
+  },
+  modal: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 20,
+    gap: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 15,
+  },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
 });
