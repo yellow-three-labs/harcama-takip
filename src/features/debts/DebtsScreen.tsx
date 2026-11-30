@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { isNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { format } from 'date-fns';
@@ -18,19 +19,15 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import {
-  accountInputSchema,
+  activeMoneyAccountsQuery,
   archivedPeopleQuery,
-  createAccount,
+  createPersonWithDebt,
   peopleQuery,
   unarchiveAccount,
+  type PersonDebtMode,
 } from '@/src/db/repositories/accounts';
 import { transactions as transactionsTable } from '@/src/db/schema';
-import {
-  openingBalanceForDebt,
-  summarizeDebts,
-  type DebtRow,
-  type DebtSide,
-} from '@/src/domain/debts';
+import { summarizeDebts, type DebtRow, type DebtSide } from '@/src/domain/debts';
 import { formatTRY, parseTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
@@ -50,7 +47,9 @@ function DebtSatiri({ row, tone, onPress }: {
       <View style={styles.rowInfo}>
         <Text style={styles.name}>{row.name}</Text>
         <Text style={styles.date}>
-          {row.lastActivity ? format(row.lastActivity, 'd MMMM yyyy', { locale: tr }) : 'Hareket yok'}
+          {row.lastActivity
+            ? `Son: ${format(row.lastActivity, 'd MMMM yyyy', { locale: tr })}`
+            : 'Tarih yok'}
         </Text>
       </View>
       <Text style={[styles.amount, tone === 'income' && styles.income, tone === 'expense' && styles.expense]}>
@@ -68,6 +67,9 @@ export default function DebtsScreen() {
   const [side, setSide] = useState<DebtSide>('owed_to_me');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [date, setDate] = useState(new Date());
+  const [mode, setMode] = useState<PersonDebtMode>('opening');
+  const [accountId, setAccountId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
@@ -75,28 +77,53 @@ export default function DebtsScreen() {
 
   const { data: people } = useLiveQuery(peopleQuery(db), [db]);
   const { data: archivedPeople } = useLiveQuery(archivedPeopleQuery(db), [db]);
+  const { data: moneyAccounts } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
   const { data: transactionRows } = useLiveQuery(
     db.select().from(transactionsTable).where(isNull(transactionsTable.deletedAt)),
     [db],
   );
 
   const summary = summarizeDebts(people ?? [], transactionRows ?? []);
+  const accountList = moneyAccounts ?? [];
+  const effectiveAccountId = accountId ?? accountList[0]?.id ?? null;
+  const parsedAmountMinor = (() => {
+    try {
+      return amount.trim() ? Math.abs(parseTRY(amount.trim())) : 0;
+    } catch {
+      return 0;
+    }
+  })();
+  const hasAmount = parsedAmountMinor > 0;
+  const effectiveMode: PersonDebtMode = hasAmount ? mode : 'opening';
+
+  function handleDateChange(event: DateTimePickerEvent, selected?: Date) {
+    if (event.type === 'set' && selected) setDate(selected);
+  }
+
+  function openDatePicker() {
+    DateTimePickerAndroid.open({ value: date, mode: 'date', onChange: handleDateChange });
+  }
 
   async function handleAddPerson() {
     setSaving(true);
     try {
       const amountMinor = amount.trim() ? Math.abs(parseTRY(amount.trim())) : 0;
-      const values = accountInputSchema.parse({
+      await createPersonWithDebt(db, {
         name: name.trim(),
-        type: 'person',
-        openingBalanceMinor: openingBalanceForDebt(side, amountMinor),
         note: note.trim() || null,
+        side,
+        amountMinor,
+        date,
+        mode: amountMinor > 0 ? mode : 'opening',
+        accountId: effectiveAccountId,
       });
-      await createAccount(db, values);
       setName('');
       setAmount('');
       setNote('');
       setSide('owed_to_me');
+      setDate(new Date());
+      setMode('opening');
+      setAccountId(null);
       setShowForm(false);
     } catch (cause) {
       Alert.alert('Kişi eklenemedi', toUserMessage(cause));
@@ -157,6 +184,55 @@ export default function DebtsScreen() {
             onChangeText={setAmount}
             keyboardType="decimal-pad"
           />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Borç tarihi seç"
+            onPress={openDatePicker}
+            style={styles.dateField}>
+            <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+          </Pressable>
+          {hasAmount ? (
+            <>
+              <Text style={styles.label}>Kayıt şekli</Text>
+              <View style={styles.actionRow}>
+                <AppButton
+                  title="Eski borç"
+                  selected={mode === 'opening'}
+                  onPress={() => setMode('opening')}
+                />
+                <AppButton
+                  title="Şimdi verdim / aldım"
+                  selected={mode === 'now'}
+                  onPress={() => setMode('now')}
+                />
+              </View>
+              <Text style={styles.hint}>
+                {mode === 'opening'
+                  ? 'Hesaplarınızı etkilemez.'
+                  : 'Para seçtiğiniz hesaptan çıkar / hesaba girer.'}
+              </Text>
+              {mode === 'now' ? (
+                <>
+                  <Text style={styles.label}>Para hesabı</Text>
+                  <View style={styles.actionRow}>
+                    {accountList.map((account) => (
+                      <AppButton
+                        key={account.id}
+                        title={account.name}
+                        selected={effectiveAccountId === account.id}
+                        onPress={() => setAccountId(account.id)}
+                      />
+                    ))}
+                  </View>
+                  {accountList.length === 0 ? (
+                    <Text style={styles.warning}>
+                      Önce Hesaplar sekmesinden bir hesap ekleyin; hesap olmadan kaydedilemez.
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          ) : null}
           <TextInput
             style={styles.input}
             placeholder="Not (isteğe bağlı)"
@@ -168,7 +244,12 @@ export default function DebtsScreen() {
               <ActivityIndicator />
             ) : (
               <>
-                <AppButton title="Kaydet" primary onPress={() => void handleAddPerson()} />
+                <AppButton
+                  title="Kaydet"
+                  primary
+                  disabled={effectiveMode === 'now' && effectiveAccountId == null}
+                  onPress={() => void handleAddPerson()}
+                />
                 <AppButton title="Vazgeç" onPress={() => setShowForm(false)} />
               </>
             )}
@@ -276,6 +357,17 @@ const styles = StyleSheet.create({
   form: { padding: 12, borderRadius: 10, backgroundColor: '#f9fafb', gap: 8 },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   label: { fontSize: 13, color: '#6b7280', marginTop: 4 },
+  hint: { fontSize: 12, color: '#6b7280' },
+  warning: { fontSize: 12, color: '#b91c1c', fontWeight: '600' },
+  dateField: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+  },
+  dateText: { fontSize: 15, color: '#1f2937' },
   actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   section: { fontSize: 16, fontWeight: '700', marginTop: 14 },
   rowInfo: { flex: 1, gap: 2 },
