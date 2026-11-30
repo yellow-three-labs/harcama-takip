@@ -8,8 +8,13 @@ import {
   type DebtPerson,
 } from '../debts';
 
-function person(id: string, name: string, openingBalanceMinor = 0): DebtPerson {
-  return { id, name, openingBalanceMinor };
+function person(
+  id: string,
+  name: string,
+  openingBalanceMinor = 0,
+  openingDate: Date | string | null = null,
+): DebtPerson {
+  return { id, name, openingBalanceMinor, openingDate };
 }
 
 function entry(
@@ -74,6 +79,36 @@ describe('summarizeDebts', () => {
     );
     expect(result.closed[0].lastActivity).toBeNull();
     expect(result.payables[0].balanceMinor).toBe(-40000);
+  });
+
+  it('eski borcun tarihini son hareket adayı olarak sayar', () => {
+    const openingDate = new Date('2026-11-28');
+    const result = summarizeDebts(
+      [person('ahmet', 'Ahmet', 200000, openingDate)],
+      [entry('1', 'banka', 'ahmet', 50000, new Date('2026-11-20'))],
+    );
+
+    expect(result.receivables[0].lastActivity?.toISOString()).toBe(openingDate.toISOString());
+  });
+
+  it('daha yeni hareket varsa eski borç tarihini geçersiz kılar', () => {
+    const result = summarizeDebts(
+      [person('ahmet', 'Ahmet', 200000, '2026-11-28')],
+      [entry('1', 'banka', 'ahmet', 50000, new Date('2026-11-30'))],
+    );
+
+    expect(result.receivables[0].lastActivity?.toISOString()).toBe(
+      new Date('2026-11-30').toISOString(),
+    );
+  });
+
+  it('açılış bakiyesi sıfırsa eski borç tarihini saymaz', () => {
+    const result = summarizeDebts(
+      [person('ahmet', 'Ahmet', 0, new Date('2026-11-28'))],
+      [],
+    );
+
+    expect(result.closed[0].lastActivity).toBeNull();
   });
 
   it('silinmiş hareketleri saymaz', () => {

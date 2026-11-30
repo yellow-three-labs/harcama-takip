@@ -78,6 +78,7 @@ export default function KisiDetayEkrani() {
   }
 
   const balance = computeBalance(person.openingBalanceMinor, entries, person.id);
+  const openingBalanceMinor = person.openingBalanceMinor;
   const status =
     balance > 0
       ? `${person.name} size ${formatTRY(balance)} borçlu`
@@ -163,7 +164,29 @@ export default function KisiDetayEkrani() {
           </Pressable>
         );
       })}
-      {entries.length === 0 ? (
+      {openingBalanceMinor !== 0 ? (
+        <View style={styles.entry}>
+          <View style={styles.entryInfo}>
+            <Text style={styles.entryTitle}>Eski borç</Text>
+            {person.openingDate ? (
+              <Text style={styles.date}>
+                {format(toDate(person.openingDate), 'd MMMM yyyy', { locale: tr })}
+              </Text>
+            ) : null}
+            <Text style={styles.note}>
+              {openingBalanceMinor > 0 ? 'Size borçluydu' : 'Borçluydunuz'}
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.entryAmount,
+              openingBalanceMinor > 0 ? styles.income : styles.expense,
+            ]}>
+            {formatTRY(Math.abs(openingBalanceMinor))}
+          </Text>
+        </View>
+      ) : null}
+      {entries.length === 0 && openingBalanceMinor === 0 ? (
         <Text style={styles.empty}>Henüz hareket yok. Yukarıdaki düğmelerden biriyle ekleyin.</Text>
       ) : null}
     </ScrollView>

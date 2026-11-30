@@ -7,6 +7,8 @@ export interface DebtPerson {
   id: string;
   name: string;
   openingBalanceMinor: number;
+  /** Eski borcun tarihi; yoksa (eski kayıtlar) null/undefined olabilir. */
+  openingDate?: Date | string | null;
 }
 
 /** Hareket geçmişi ve son hareket tarihi için asgari işlem alanları. */
@@ -107,16 +109,19 @@ export function debtOverpaymentMinor(
   return 0;
 }
 
+function toDateOrNull(value: Date | string | null | undefined): Date | null {
+  const time =
+    value instanceof Date ? value.getTime() : typeof value === 'string' ? Date.parse(value) : NaN;
+  if (!Number.isFinite(time)) return null;
+  const date = new Date(time);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function activityDate(entry: DebtEntry, personId: string): Date | null {
   if (entry.deletedAt || (entry.accountId !== personId && entry.toAccountId !== personId)) {
     return null;
   }
-  const raw = entry.date;
-  const time =
-    raw instanceof Date ? raw.getTime() : typeof raw === 'string' ? Date.parse(raw) : NaN;
-  if (!Number.isFinite(time)) return null;
-  const date = new Date(time);
-  return Number.isNaN(date.getTime()) ? null : date;
+  return toDateOrNull(entry.date);
 }
 
 /**
@@ -135,6 +140,10 @@ export function summarizeDebts(
   for (const person of people) {
     const balanceMinor = computeBalance(person.openingBalanceMinor, activeEntries, person.id);
     let lastActivity: Date | null = null;
+    // Eski borç da bir hareket gibidir; tarihi biliniyorsa son hareket adayıdır.
+    const openingDate =
+      person.openingBalanceMinor !== 0 ? toDateOrNull(person.openingDate) : null;
+    if (openingDate) lastActivity = openingDate;
     for (const entry of activeEntries) {
       const date = activityDate(entry, person.id);
       if (date && (!lastActivity || date.getTime() > lastActivity.getTime())) {
