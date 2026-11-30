@@ -8,6 +8,10 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { Card } from '@/src/components/Card';
+import { ListRow } from '@/src/components/ListRow';
+import { MoneyText } from '@/src/components/MoneyText';
+import { SectionHeader } from '@/src/components/SectionHeader';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
 import MonthPicker from '@/src/features/common/MonthPicker';
 import { selectableAccountsQuery } from '@/src/db/repositories/accounts';
@@ -27,10 +31,12 @@ import {
   buildSplitCategoryNames,
   transactionTitle,
 } from '@/src/features/transactions/transactionTitle';
+import { useTheme } from '@/src/theme';
 
 type Group = { date: string; label: string; items: typeof transactionsTable.$inferSelect[] };
 
 export default function IslemlerEkrani() {
+  const { theme } = useTheme();
   const db = useDatabase();
   const router = useRouter();
   const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
@@ -120,8 +126,8 @@ export default function IslemlerEkrani() {
   }, [transactionRows, month, accountFilter]);
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.filters}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.filters, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
         <MonthPicker month={month} onChange={setMonth} />
         <View style={styles.row}>
           <AppButton
@@ -146,109 +152,95 @@ export default function IslemlerEkrani() {
         contentContainerStyle={styles.list}
         renderItem={({ item: group }) => (
           <View>
-            <Text style={styles.dayHeading}>{group.label}</Text>
-            {group.items.map((transaction) => {
-              const isTransfer = transaction.type === 'transfer';
-              const plan = transaction.installmentPlanId
-                ? planById.get(transaction.installmentPlanId)
-                : null;
-              const installment = plan
-                ? installmentDisplay(itemsByPlan.get(plan.id) ?? [], plan)
-                : null;
-              const source = accountName.get(transaction.accountId) ?? 'Bilinmeyen hesap';
-              const category = transactionTitle(
-                transaction,
-                accountName,
-                categoryName,
-                splitCategories,
-                personIds,
-              );
+            <SectionHeader title={group.label} />
+            <Card>
+              {group.items.map((transaction) => {
+                const isTransfer = transaction.type === 'transfer';
+                const plan = transaction.installmentPlanId
+                  ? planById.get(transaction.installmentPlanId)
+                  : null;
+                const installment = plan
+                  ? installmentDisplay(itemsByPlan.get(plan.id) ?? [], plan)
+                  : null;
+                const source = accountName.get(transaction.accountId) ?? 'Bilinmeyen hesap';
+                const category = transactionTitle(
+                  transaction,
+                  accountName,
+                  categoryName,
+                  splitCategories,
+                  personIds,
+                );
 
-              return (
-                <View key={transaction.id} style={styles.transaction}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${category} işlemini düzenle`}
-                    onPress={() =>
-                      router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
-                    }
-                    onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
-                    delayLongPress={500}
-                    style={styles.transactionMain}>
-                    <View style={styles.transactionText}>
-                      <Text style={styles.category}>{category}</Text>
-                      <Text style={styles.meta}>
-                        {isTransfer ? 'Transfer' : source}
-                        {installment
-                          ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
-                              installment.hasInterest ? ' (+vade farkı)' : ''
-                            }`
-                          : plan
-                            ? ` · ${plan.count} taksit`
-                            : ''}
-                        {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
-                      </Text>
-                      {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
-                    </View>
-                    <Text
-                      style={[
-                        styles.amount,
-                        transaction.type === 'expense' && styles.expense,
-                        transaction.type === 'income' && styles.income,
-                        isTransfer && styles.transfer,
-                      ]}>
-                      {isTransfer ? '' : transaction.type === 'income' ? '+' : '-'}
-                      {formatTRY(transaction.amountMinor)}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="İşlemi sil"
-                    hitSlop={8}
-                    onPress={() => confirmDeleteTransaction(db, transaction.id)}
-                    style={styles.deleteButton}>
-                    <Ionicons name="trash-outline" size={18} color="#b91c1c" />
-                  </Pressable>
-                </View>
-              );
-            })}
+                return (
+                  <View key={transaction.id} style={styles.transaction}>
+                    <ListRow
+                      title={category}
+                      subtitle={
+                        <>
+                          <Text style={styles.meta}>
+                            {isTransfer ? 'Transfer' : source}
+                            {installment
+                              ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
+                                  installment.hasInterest ? ' (+vade farkı)' : ''
+                                }`
+                              : plan
+                              ? ` · ${plan.count} taksit`
+                              : ''}
+                            {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
+                          </Text>
+                          {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
+                        </>
+                      }
+                      value={
+                        <MoneyText
+                          amountMinor={isTransfer ? 0 : transaction.amountMinor}
+                          tone={isTransfer ? 'neutral' : transaction.type === 'income' ? 'income' : 'expense'}
+                          size="md"
+                        />
+                      }
+                      onPress={() =>
+                        router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
+                      }
+                      onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="İşlemi sil"
+                      hitSlop={8}
+                      onPress={() => confirmDeleteTransaction(db, transaction.id)}
+                      style={styles.deleteButton}>
+                      <Ionicons name="trash-outline" size={18} color={theme.colors.textMuted} />
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </Card>
           </View>
         )}
-        ListEmptyComponent={<Text style={styles.empty}>Bu ay için işlem yok.</Text>}
+        ListEmptyComponent={<Text style={[styles.empty, { color: theme.colors.textMuted }]}>Bu ay için işlem yok.</Text>}
         ListFooterComponent={
-          <Text style={styles.hint}>Düzenlemek için işleme dokunun.</Text>
+          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>Düzenlemek için işleme dokunun.</Text>
         }
       />
-      <FloatingAddButton onPress={() => router.push('/transaction/new')} />
+      <FloatingAddButton onPress={() => router.push('/transaction/new')} theme={theme} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#ffffff' },
-  filters: { padding: 16, paddingBottom: 8, gap: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
+  screen: { flex: 1 },
+  filters: { padding: 16, paddingBottom: 8, gap: 8, borderBottomWidth: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  list: { padding: 16, paddingBottom: 100 },
-  dayHeading: { fontSize: 14, fontWeight: '700', color: '#374151', marginTop: 10, marginBottom: 4 },
+  list: { padding: 16, paddingBottom: 100, gap: 12 },
   transaction: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
     gap: 8,
   },
-  transactionMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  transactionText: { flex: 1 },
   deleteButton: { padding: 6 },
-  hint: { fontSize: 12, color: '#6b7280', textAlign: 'center', marginTop: 12 },
-  category: { fontSize: 15, fontWeight: '600' },
+  hint: { fontSize: 12, textAlign: 'center', marginTop: 12 },
   meta: { fontSize: 12, color: '#6b7280' },
   note: { fontSize: 12, color: '#9ca3af' },
-  amount: { fontSize: 15, fontWeight: '700' },
-  expense: { color: '#b91c1c' },
-  income: { color: '#15803d' },
-  transfer: { color: '#6b7280' },
-  empty: { textAlign: 'center', color: '#6b7280', marginTop: 40 },
+  empty: { textAlign: 'center', marginTop: 40 },
 });
