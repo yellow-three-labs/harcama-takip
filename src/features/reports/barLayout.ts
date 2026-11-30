@@ -109,22 +109,61 @@ export function getScrollableBarLayout(chartWidth: number, periodCount: number):
 }
 
 /**
- * Çubuk grafiğin TL cinsinden üst sınırı. Tepe değeri, 4 bölmeye bölündüğünde
- * eksen etiketleri anlamlı kalacak bir adıma (100/500/1000/5000…) yuvarlar.
+ * Eksenin "güzel" değerleri: 1-2-2,5-5 × 10^n. Tepe değerin hemen üstündeki
+ * ilk değer seçilir; böylece grafiğin üst yarısı boş kalmaz (20.685 → 25.000).
  */
-const CHART_STEPS_TL = [
-  50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000,
-  500_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000,
-] as const;
+const NICE_MULTIPLIERS = [1, 2, 2.5, 5] as const;
+/** Bölüm sayısı adayları; adım bu sayılardan biriyle "güzel" olmalı. */
+const SECTION_CANDIDATES = [4, 5] as const;
+/** Sıfıra yakın tepe değerlerde grafiğin okunabilir kalması için alt sınır (TL). */
+const MIN_CHART_MAX_TL = 200;
 
+/** Değerin 1-2-2,5-5 × 10^n dizisinin elemanı olup olmadığı. */
+function isNiceNumber(value: number): boolean {
+  if (!Number.isFinite(value) || value <= 0) return false;
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  return NICE_MULTIPLIERS.some((multiplier) => {
+    const candidate = multiplier * magnitude;
+    return Math.abs(value - candidate) <= magnitude * 1e-9;
+  });
+}
+
+/** Tepe değerin eşit veya büyük olduğu en küçük "güzel" sayıyı döndürür. */
+function niceCeiling(value: number): number {
+  const startExponent = Math.floor(Math.log10(value));
+  for (let exponent = startExponent; exponent <= startExponent + 2; exponent += 1) {
+    const magnitude = 10 ** exponent;
+    for (const multiplier of NICE_MULTIPLIERS) {
+      const candidate = multiplier * magnitude;
+      if (candidate >= value) return candidate;
+    }
+  }
+  // Kuramsal olarak buraya düşülmez; güvenli bir üst sınır döndür.
+  return 10 ** (startExponent + 1);
+}
+
+/**
+ * Çubuk grafiğin TL cinsinden üst sınırı: tepe değerin hemen üstündeki
+ * 1-2-2,5-5 × 10^n değeri. Örn. 20.685 → 25.000, 16.800 → 20.000, 300 → 500.
+ */
 export function chartMaxValue(peakMinor: number): number {
   if (!Number.isSafeInteger(peakMinor) || peakMinor < 0) {
     throw new TypeError(`Tepe değeri negatif olmayan bir tamsayı kuruş olmalıdır: ${peakMinor}`);
   }
   const peakTl = peakMinor / 100;
-  const target = Math.max(peakTl, 100);
-  const step =
-    CHART_STEPS_TL.find((candidate) => candidate * 4 >= target) ??
-    Math.ceil(target / 4 / 1_000) * 1_000;
-  return step * 4;
+  return niceCeiling(Math.max(peakTl, MIN_CHART_MAX_TL));
+}
+
+/**
+ * Eksen bölüm sayısı. Adımın da "güzel" ve tam sayı olması için 4 veya 5
+ * bölümden uygun olanı seçer (25.000 → 5 × 5.000).
+ */
+export function chartNoOfSections(maxValue: number): number {
+  if (!Number.isFinite(maxValue) || maxValue <= 0) {
+    throw new TypeError(`Eksen üst sınırı pozitif bir sayı olmalıdır: ${maxValue}`);
+  }
+  return (
+    SECTION_CANDIDATES.find((count) => isNiceNumber(maxValue / count)) ??
+    SECTION_CANDIDATES[SECTION_CANDIDATES.length - 1]
+  );
 }

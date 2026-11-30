@@ -20,6 +20,7 @@ import { categoryBreakdown, periodTotals, type PeriodGranularity, type PeriodTot
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import {
   chartMaxValue,
+  chartNoOfSections,
   getChartWidth,
   getScrollableBarLayout,
   Y_AXIS_WIDTH,
@@ -122,6 +123,7 @@ export default function RaporlarEkrani() {
     0,
   );
   const maxValue = chartMaxValue(peakMinor);
+  const noOfSections = chartNoOfSections(maxValue);
   const layout = getScrollableBarLayout(CHART_WIDTH, periods.length);
   const barData = periods.flatMap((item) => {
     const label = axisLabel(item, granularity);
@@ -205,7 +207,7 @@ export default function RaporlarEkrani() {
             showScrollIndicator={false}
             nestedScrollEnabled
             maxValue={maxValue}
-            noOfSections={4}
+            noOfSections={noOfSections}
             roundedTop
             xAxisLabelTextStyle={styles.periodAxisLabel}
             yAxisTextStyle={styles.axisLabel}

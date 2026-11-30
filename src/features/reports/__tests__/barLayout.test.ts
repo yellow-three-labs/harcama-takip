@@ -1,5 +1,6 @@
 import {
   chartMaxValue,
+  chartNoOfSections,
   getBarLayout,
   getChartWidth,
   getScrollableBarLayout,
@@ -59,17 +60,47 @@ describe('getScrollableBarLayout', () => {
 });
 
 describe('chartMaxValue', () => {
-  it('küçük günlük tutarda bin TL yerine anlamlı bir üst sınır seçer', () => {
-    expect(chartMaxValue(30_000)).toBe(400); // 300 TL → 4 x 100
-    expect(chartMaxValue(100_000)).toBe(1_000); // 1.000 TL → 4 x 250
-    expect(chartMaxValue(195_000)).toBe(2_000); // 1.950 TL → 4 x 500
-    expect(chartMaxValue(2_000_000)).toBe(20_000); // 20.000 TL → 4 x 5.000
+  it('tepe değerin hemen üstündeki 1-2-2,5-5 değerini seçer', () => {
+    expect(chartMaxValue(30_000)).toBe(500); // 300 TL → 500
+    expect(chartMaxValue(100_000)).toBe(1_000); // 1.000 TL → 1.000
+    expect(chartMaxValue(195_000)).toBe(2_000); // 1.950 TL → 2.000
+    expect(chartMaxValue(2_000_000)).toBe(20_000); // 20.000 TL → 20.000
+  });
+
+  it('ay görünümündeki gibi ara değerleri yarım kalan grafiğe çevirmez', () => {
+    expect(chartMaxValue(2_068_500)).toBe(25_000); // 20.685 TL → 25.000
+    expect(chartMaxValue(1_680_000)).toBe(20_000); // 16.800 TL → 20.000
+    expect(chartMaxValue(2_500_000)).toBe(25_000); // 25.000 TL → 25.000
   });
 
   it('sıfır ve negatif olmayan tam sayı kuruş bekler', () => {
     expect(chartMaxValue(0)).toBe(200);
+    expect(chartMaxValue(50)).toBe(200); // 0,50 TL → küçük varsayılan
     expect(() => chartMaxValue(-1)).toThrow(/Tepe değeri/);
     expect(() => chartMaxValue(12.5)).toThrow(/Tepe değeri/);
+  });
+});
+
+describe('chartNoOfSections', () => {
+  it('adımı da güzel sayı yapan bölüm sayısını seçer', () => {
+    expect(chartNoOfSections(25_000)).toBe(5); // 5 × 5.000
+    expect(chartNoOfSections(20_000)).toBe(4); // 4 × 5.000
+    expect(chartNoOfSections(1_000)).toBe(4); // 4 × 250
+    expect(chartNoOfSections(500)).toBe(5); // 5 × 100
+    expect(chartNoOfSections(200)).toBe(4); // 4 × 50
+  });
+
+  it('eksen etiketlerinin tam sayı kalmasını sağlar', () => {
+    for (const maxValue of [200, 250, 500, 1_000, 2_000, 2_500, 5_000, 10_000, 20_000, 25_000]) {
+      const step = maxValue / chartNoOfSections(maxValue);
+      expect(Number.isInteger(step)).toBe(true);
+    }
+  });
+
+  it('geçersiz üst sınırı reddeder', () => {
+    expect(() => chartNoOfSections(0)).toThrow(/Eksen/);
+    expect(() => chartNoOfSections(-5)).toThrow(/Eksen/);
+    expect(() => chartNoOfSections(Number.NaN)).toThrow(/Eksen/);
   });
 });
 
