@@ -276,6 +276,14 @@ export default function AyarlarEkrani() {
         <Text style={styles.label}>Silinenler ({trashCount})</Text>
         <Ionicons name="chevron-forward-outline" size={20} color="#6b7280" />
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Kategoriler"
+        onPress={() => router.push('/categories')}
+        style={styles.linkRow}>
+        <Text style={styles.label}>Kategoriler</Text>
+        <Ionicons name="chevron-forward-outline" size={20} color="#6b7280" />
+      </Pressable>
 
       <Text style={styles.heading}>Yedekleme</Text>
       <AppButton title="Yedek al (JSON)" disabled={busy} onPress={() => void handleBackup()} />

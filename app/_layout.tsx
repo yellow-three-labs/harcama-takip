@@ -71,6 +71,7 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
         />
         <Stack.Screen name="settings" options={{ title: 'Ayarlar' }} />
         <Stack.Screen name="trash" options={{ title: 'Silinenler' }} />
+        <Stack.Screen name="categories" options={{ title: 'Kategoriler' }} />
       </Stack>
       <StatusBar style="dark" />
     </DatabaseContext.Provider>
