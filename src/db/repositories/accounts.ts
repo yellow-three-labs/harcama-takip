@@ -202,6 +202,109 @@ export async function createPersonWithDebt(
   return created;
 }
 
+export interface ConvertOpeningDebtToTransferInput {
+  /** Paranın çıktığı/girdiği aktif para hesabı. */
+  accountId: string;
+  /** Eski borçtan hesaba yansıtılacak tutar (pozitif kuruş). */
+  amountMinor: number;
+  date?: Date;
+  note?: string | null;
+}
+
+/**
+ * Kişinin eski borcunun bir kısmını (veya tamamını) hesabına yansıtır: eski
+ * borç tutar kadar azaltılır ve aynı yönde bir borç transferi yazılır. Kişinin
+ * toplam bakiyesi değişmez; yalnızca para hesabının bakiyesi etkilenir.
+ * Doğrulama hatasında hiçbir kayıt yazılmaz.
+ */
+export async function convertOpeningDebtToTransfer(
+  db: AppDatabase,
+  personId: string,
+  input: ConvertOpeningDebtToTransferInput,
+): Promise<Account> {
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor <= 0) {
+    throw new Error('Tutar pozitif bir tamsayı kuruş olmalıdır');
+  }
+
+  const [person] = await db
+    .select()
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.id, personId),
+        eq(accounts.type, 'person'),
+        isNull(accounts.deletedAt),
+      ),
+    );
+  if (!person) throw new Error('Kişi bulunamadı');
+
+  const openingBalanceMinor = person.openingBalanceMinor;
+  if (openingBalanceMinor === 0) {
+    throw new Error('Dönüştürülecek eski borç yok');
+  }
+  if (input.amountMinor > Math.abs(openingBalanceMinor)) {
+    throw new Error('Tutar eski borçtan büyük olamaz');
+  }
+
+  const [moneyAccount] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.id, input.accountId),
+        isNull(accounts.deletedAt),
+        eq(accounts.archived, false),
+        ne(accounts.type, 'person'),
+      ),
+    );
+  if (!moneyAccount) throw new Error('Seçilen hesap aktif bir para hesabı değil');
+
+  const date = input.date ?? new Date();
+  const side: DebtSide = openingBalanceMinor > 0 ? 'owed_to_me' : 'i_owe';
+  const transferKind = debtMoveForSide(side);
+  const toPerson = debtMoveDirection[transferKind] === 'to_person';
+  const note = input.note?.trim() ? input.note.trim() : null;
+  const remainingOpening =
+    openingBalanceMinor > 0
+      ? openingBalanceMinor - input.amountMinor
+      : openingBalanceMinor + input.amountMinor;
+
+  const transferValues = transactionInputSchema.parse({
+    type: 'transfer',
+    accountId: toPerson ? moneyAccount.id : personId,
+    toAccountId: toPerson ? personId : moneyAccount.id,
+    amountMinor: input.amountMinor,
+    date,
+    note,
+    debtKind: transferKind,
+  });
+
+  await db.$client.withTransactionAsync(async () => {
+    await db
+      .update(accounts)
+      .set({
+        openingBalanceMinor: remainingOpening,
+        openingDate: remainingOpening === 0 ? null : person.openingDate,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(accounts.id, personId), isNull(accounts.deletedAt)));
+    await db.insert(transactions).values({
+      id: newId(),
+      type: transferValues.type,
+      accountId: transferValues.accountId,
+      toAccountId: transferValues.toAccountId ?? null,
+      amountMinor: transferValues.amountMinor,
+      date: transferValues.date ?? date,
+      note: transferValues.note ?? null,
+      debtKind: transferValues.debtKind ?? null,
+    });
+  });
+
+  const [updated] = await db.select().from(accounts).where(eq(accounts.id, personId));
+  if (!updated) throw new Error('Kişi güncellenemedi');
+  return updated;
+}
+
 export async function updateAccount(
   db: AppDatabase,
   id: string,

@@ -1,5 +1,6 @@
 import { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { eq } from 'drizzle-orm';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -16,10 +17,18 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
-import { updateAccount } from '@/src/db/repositories/accounts';
+import {
+  activeMoneyAccountsQuery,
+  convertOpeningDebtToTransfer,
+  updateAccount,
+} from '@/src/db/repositories/accounts';
 import { accounts, type Account } from '@/src/db/schema';
-import { openingBalanceForDebt, type DebtSide } from '@/src/domain/debts';
-import { formatTRYInput, parseTRY } from '@/src/domain/money';
+import {
+  debtAccountEffectLabels,
+  openingBalanceForDebt,
+  type DebtSide,
+} from '@/src/domain/debts';
+import { formatTRY, formatTRYInput, parseTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
 
@@ -44,6 +53,69 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
   );
   const [date, setDate] = useState(person.openingDate ?? new Date());
   const [saving, setSaving] = useState(false);
+  const [affect, setAffect] = useState<'keep' | 'affect'>('keep');
+  const [accountId, setAccountId] = useState<string | null>(null);
+
+  const { data: accountRows } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
+  const accountList = accountRows ?? [];
+  const effectiveAccountId = accountId ?? accountList[0]?.id ?? null;
+  const affectedAccount =
+    accountList.find((account) => account.id === effectiveAccountId) ?? null;
+  const accountsLoaded = accountRows !== undefined;
+  const noAccounts = accountsLoaded && accountList.length === 0;
+
+  // Bölüm yalnızca veritabanındaki eski borç sıfırdan farklıysa görünür.
+  const registeredOpeningMinor = person.openingBalanceMinor;
+  const registeredSide = sideOf(registeredOpeningMinor);
+  const registeredAmountMinor = Math.abs(registeredOpeningMinor);
+  const effectLabels = debtAccountEffectLabels(registeredSide);
+  const togglesAccount = affect === 'affect';
+
+  async function handleSave() {
+    if (togglesAccount && effectiveAccountId == null) {
+      Alert.alert('Hesap seçilmedi', 'Eski borcun yansıtılacağı hesabı seçin.');
+      return;
+    }
+    setSaving(true);
+    try {
+      if (togglesAccount) {
+        // Eski borcu ve tarihini koru; yalnız ad/not değişsin.
+        await updateAccount(db, person.id, {
+          name: name.trim(),
+          type: 'person',
+          openingBalanceMinor: registeredOpeningMinor,
+          openingDate: person.openingDate,
+          note: note.trim() || null,
+        });
+        await convertOpeningDebtToTransfer(db, person.id, {
+          accountId: effectiveAccountId as string,
+          amountMinor: registeredAmountMinor,
+          date,
+          note: note.trim() || null,
+        });
+      } else {
+        const amountMinor = amount.trim() ? Math.abs(parseTRY(amount.trim())) : 0;
+        await updateAccount(db, person.id, {
+          name: name.trim(),
+          type: 'person',
+          openingBalanceMinor: openingBalanceForDebt(side, amountMinor),
+          openingDate: amountMinor > 0 ? date : null,
+          note: note.trim() || null,
+        });
+      }
+      router.back();
+    } catch (cause) {
+      Alert.alert('Kişi güncellenemedi', toUserMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const previewText = affectedAccount
+    ? registeredSide === 'owed_to_me'
+      ? `${formatTRY(registeredAmountMinor)} ${affectedAccount.name} hesabınızdan düşülecek. Eski borç ${formatTRY(0)} olur, kişinin toplam borcu değişmez.`
+      : `${formatTRY(registeredAmountMinor)} ${affectedAccount.name} hesabınıza eklenecek. Eski borç ${formatTRY(0)} olur, kişinin toplam borcu değişmez.`
+    : '';
 
   function handleDateChange(event: DateTimePickerEvent, selected?: Date) {
     if (event.type === 'set' && selected) setDate(selected);
@@ -51,25 +123,6 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
 
   function openDatePicker() {
     DateTimePickerAndroid.open({ value: date, mode: 'date', onChange: handleDateChange });
-  }
-
-  async function handleSave() {
-    setSaving(true);
-    try {
-      const amountMinor = amount.trim() ? Math.abs(parseTRY(amount.trim())) : 0;
-      await updateAccount(db, person.id, {
-        name: name.trim(),
-        type: 'person',
-        openingBalanceMinor: openingBalanceForDebt(side, amountMinor),
-        openingDate: amountMinor > 0 ? date : null,
-        note: note.trim() || null,
-      });
-      router.back();
-    } catch (cause) {
-      Alert.alert('Kişi güncellenemedi', toUserMessage(cause));
-    } finally {
-      setSaving(false);
-    }
   }
 
   return (
@@ -83,19 +136,22 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
         <AppButton
           title="Bana borçlu"
           selected={side === 'owed_to_me'}
+          disabled={togglesAccount}
           onPress={() => setSide('owed_to_me')}
         />
         <AppButton
           title="Ben borçluyum"
           selected={side === 'i_owe'}
+          disabled={togglesAccount}
           onPress={() => setSide('i_owe')}
         />
       </View>
       <TextInput
-        style={styles.input}
+        style={[styles.input, togglesAccount && styles.inputLocked]}
         placeholder="Tutar (0 olabilir)"
-        value={amount}
+        value={togglesAccount ? formatTRYInput(registeredAmountMinor) : amount}
         onChangeText={setAmount}
+        editable={!togglesAccount}
         keyboardType="decimal-pad"
       />
       <Pressable
@@ -105,6 +161,48 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
         style={styles.dateField}>
         <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
       </Pressable>
+
+      {registeredOpeningMinor !== 0 ? (
+        <>
+          <Text style={styles.label}>Hesabıma etkisi</Text>
+          <Text style={styles.hint}>
+            Eski borç hesaplarınızı etkilemiyor. İsterseniz bir hesaba yansıtın.
+          </Text>
+          <View style={styles.row}>
+            <AppButton
+              title={effectLabels.keep}
+              selected={!togglesAccount}
+              onPress={() => setAffect('keep')}
+            />
+            <AppButton
+              title={effectLabels.affect}
+              selected={togglesAccount}
+              disabled={noAccounts}
+              onPress={() => setAffect('affect')}
+            />
+          </View>
+
+          {togglesAccount ? (
+            <>
+              <Text style={styles.label}>Hangi hesap?</Text>
+              <View style={styles.row}>
+                {accountList.map((account) => (
+                  <AppButton
+                    key={account.id}
+                    title={account.name}
+                    selected={effectiveAccountId === account.id}
+                    onPress={() => setAccountId(account.id)}
+                  />
+                ))}
+              </View>
+              {noAccounts ? (
+                <Text style={styles.warning}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
+              ) : null}
+              {previewText ? <Text style={styles.preview}>{previewText}</Text> : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
 
       <Text style={styles.label}>Not</Text>
       <TextInput
@@ -117,7 +215,12 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
       {saving ? (
         <ActivityIndicator />
       ) : (
-        <AppButton title="Kaydet" primary onPress={() => void handleSave()} />
+        <AppButton
+          title="Kaydet"
+          primary
+          disabled={togglesAccount && effectiveAccountId == null}
+          onPress={() => void handleSave()}
+        />
       )}
     </View>
   );
@@ -187,6 +290,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, color: '#6b7280', marginTop: 4 },
   hint: { fontSize: 12, color: '#6b7280' },
   input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
+  inputLocked: { backgroundColor: '#f3f4f6', color: '#6b7280' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dateField: {
     minHeight: 48,
@@ -197,4 +301,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   dateText: { fontSize: 15, color: '#1f2937' },
+  warning: { fontSize: 13, color: '#b91c1c', fontWeight: '600' },
+  preview: { fontSize: 13, color: '#374151', backgroundColor: '#f3f4f6', borderRadius: 8, padding: 12 },
 });
