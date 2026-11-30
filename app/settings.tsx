@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
+import * as LocalAuthentication from 'expo-local-authentication';
+import { SecurityLevel } from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
@@ -53,11 +55,15 @@ export default function AyarlarEkrani() {
   const { count: trashCount } = useTrashSummary();
   const [busy, setBusy] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(true);
+  const [enrolledLevel, setEnrolledLevel] = useState<SecurityLevel | null>(null);
 
   useEffect(() => {
     void SecureStore.getItemAsync(BIOMETRIC_SETTING_KEY).then((value) => {
       if (value != null) setBiometricEnabled(value !== 'false');
     });
+    void LocalAuthentication.getEnrolledLevelAsync()
+      .then(setEnrolledLevel)
+      .catch(() => setEnrolledLevel(null));
   }, []);
 
   const { data: accountRows } = useLiveQuery(db.select().from(accounts), [db]);
@@ -250,10 +256,16 @@ export default function AyarlarEkrani() {
       {busy ? <ActivityIndicator /> : null}
       <Text style={styles.heading}>Güvenlik</Text>
       <View style={styles.toggleRow}>
-        <Text style={styles.label}>Biyometrik kilit</Text>
+        <Text style={styles.label}>Uygulama kilidi</Text>
         <Switch value={biometricEnabled} onValueChange={(value) => void toggleBiometric(value)} />
       </View>
-      <Text style={styles.hint}>Değişiklik bir sonraki açılışta geçerli olur.</Text>
+      <Text style={styles.hint}>
+        Açılışta parmak izi, yüz tanıma veya telefonun ekran kilidi (PIN, desen, şifre) istenir.
+        Değişiklik bir sonraki açılışta geçerli olur.
+      </Text>
+      {biometricEnabled && enrolledLevel === SecurityLevel.NONE ? (
+        <Text style={styles.warning}>Telefonunuzda ekran kilidi yok; kilit çalışmaz.</Text>
+      ) : null}
 
       <Text style={styles.heading}>Veriler</Text>
       <Pressable
@@ -297,4 +309,5 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   hint: { fontSize: 12, color: '#6b7280' },
+  warning: { fontSize: 12, color: '#b91c1c', fontWeight: '600' },
 });

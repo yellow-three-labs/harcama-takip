@@ -9,7 +9,7 @@ export function biometricErrorMessage(code: string | null | undefined): string {
     case 'lockout':
       return 'Çok fazla deneme. Biraz sonra tekrar deneyin';
     case 'not_enrolled':
-      return 'Cihazda kayıtlı parmak izi yok';
+      return 'Cihazda kayıtlı parmak izi, yüz veya ekran kilidi yok';
     default:
       return 'Doğrulama başarısız oldu';
   }

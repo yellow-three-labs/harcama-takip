@@ -4,18 +4,23 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import { createGateState, gateReducer } from './gateReducer';
+import { shouldSkipGate } from './shouldSkipGate';
 
 export type { GateStatus } from './gateReducer';
 
 export const BIOMETRIC_SETTING_KEY = 'harcama-takip.biyometrik-kilit';
 
 const AUTH_OPTIONS = {
-  promptMessage: 'Harcama Takip uygulamasını açmak için doğrulayın',
+  promptMessage: 'Harcama Takip kilidini açın',
+  promptSubtitle: 'Parmak izi, yüz veya ekran kilidi',
   fallbackLabel: 'PIN kullan',
+  // Parmak izi, yüz tanıma veya telefonun ekran kilidi (PIN/desen/şifre) kullanılabilsin.
+  // Android'de yüz tanıma çoğu cihazda "weak" (class 2) sınıfında.
+  biometricsSecurityLevel: 'weak' as const,
   disableDeviceFallback: false,
 };
 
-/** Biyometri yoksa/kayıtlı değilse kilidi atlar; varsa uygulama açılışında doğrular. */
+/** Cihazda kayıtlı doğrulama yoksa/ayar kapalıysa kilidi atlar; varsa açılışta doğrular. */
 export function useBiometricGate() {
   const [state, dispatch] = useReducer(
     gateReducer,
@@ -72,14 +77,13 @@ export function useBiometricGate() {
 
     void (async () => {
       try {
-        const [hasHardware, isEnrolled, enabled] = await Promise.all([
-          LocalAuthentication.hasHardwareAsync(),
-          LocalAuthentication.isEnrolledAsync(),
+        const [enrolledLevel, enabled] = await Promise.all([
+          LocalAuthentication.getEnrolledLevelAsync(),
           SecureStore.getItemAsync(BIOMETRIC_SETTING_KEY),
         ]);
         if (!active) return;
 
-        const skip = enabled === 'false' || !hasHardware || !isEnrolled;
+        const skip = shouldSkipGate(enabled, enrolledLevel);
         dispatch({ type: 'READY', skip });
         if (!skip) await authenticate();
       } catch {

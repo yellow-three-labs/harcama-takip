@@ -6,7 +6,7 @@ describe('biometricErrorMessage', () => {
     ['app_cancel', 'Doğrulama yarıda kaldı, tekrar deneyin'],
     ['system_cancel', 'Doğrulama yarıda kaldı, tekrar deneyin'],
     ['lockout', 'Çok fazla deneme. Biraz sonra tekrar deneyin'],
-    ['not_enrolled', 'Cihazda kayıtlı parmak izi yok'],
+    ['not_enrolled', 'Cihazda kayıtlı parmak izi, yüz veya ekran kilidi yok'],
   ])('%s kodunu Türkçe mesaja çevirir', (code, message) => {
     expect(biometricErrorMessage(code)).toBe(message);
   });
