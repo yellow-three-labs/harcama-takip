@@ -6,7 +6,7 @@ import { categories, type Category } from '../schema';
 import { newId } from '../uuid';
 
 export const categoryInputSchema = z.object({
-  name: z.string().min(1, 'Kategori adı zorunludur').max(40).transform((v) => v.trim()),
+  name: z.string().trim().min(1, 'Kategori adı zorunludur').max(40),
   kind: z.enum(['income', 'expense']),
   parentId: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
@@ -166,6 +166,18 @@ export async function updateCategory(
       await validateParent(db, values.parentId, kind);
     }
     // null ise parentId kaldırılıyor, bu geçerli
+
+    // Eğer kategori silinmemiş alt kategorilere sahipse, başka bir kategorinin altına alınamaz
+    if (values.parentId != null) {
+      const children = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.parentId, id), isNull(categories.deletedAt)));
+
+      if (children.length > 0) {
+        throw new Error('Alt kategorisi olan bir kategori başka bir kategorinin altına alınamaz');
+      }
+    }
   }
 
   const updateData = {

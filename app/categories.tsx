@@ -207,7 +207,7 @@ export default function KategorilerEkrani() {
           placeholder="İkon (emoji) - isteğe bağlı"
           value={newCategoryIcon}
           onChangeText={setNewCategoryIcon}
-          maxLength={2}
+          maxLength={8}
         />
         {parentCategories.length > 0 && (
           <View style={styles.inputRow}>
@@ -274,7 +274,7 @@ export default function KategorilerEkrani() {
                       placeholder="İkon (emoji)"
                       value={editIcon}
                       onChangeText={setEditIcon}
-                      maxLength={2}
+                      maxLength={8}
                     />
                     <View style={styles.editActions}>
                       <AppButton title="Vazgeç" onPress={() => setEditingId(null)} />

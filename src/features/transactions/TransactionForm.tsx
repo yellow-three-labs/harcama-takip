@@ -13,6 +13,8 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -537,61 +539,85 @@ export default function TransactionForm({
       {footer}
 
       {/* Hızlı kategori ekleme modalı */}
-      {showNewCategory && (
-        <View style={styles.modalOverlay} onStartShouldSetResponder={() => true}>
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>
-              Yeni {type === 'income' ? 'Gelir' : 'Gider'} Kategorisi
-            </Text>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="Kategori adı"
-              value={newCategoryName}
-              onChangeText={setNewCategoryName}
-              maxLength={40}
-              autoCapitalize="words"
-              autoFocus
-            />
-            <TextInput
-              style={styles.modalInput}
-              placeholder="İkon (emoji) - isteğe bağlı"
-              value={newCategoryIcon}
-              onChangeText={setNewCategoryIcon}
-              maxLength={2}
-            />
-            <View style={styles.modalActions}>
-              <AppButton title="Vazgeç" onPress={() => setShowNewCategory(false)} />
-              <AppButton
-                title={creatingCategory ? 'Ekleniyor...' : 'Ekle ve seç'}
-                primary
-                disabled={creatingCategory || !newCategoryName.trim()}
-                onPress={async () => {
-                  const name = newCategoryName.trim();
-                  if (!name) return;
-                  setCreatingCategory(true);
-                  try {
-                    const kind = type === 'income' ? 'income' : 'expense';
-                    const category = await createCategory(db, {
-                      name,
-                      kind,
-                      icon: newCategoryIcon.trim() || undefined,
-                    });
-                    setCategoryId(category.id);
-                    setShowNewCategory(false);
-                    setNewCategoryName('');
-                    setNewCategoryIcon('');
-                    Keyboard.dismiss();
-                  } catch (cause) {
-                    Alert.alert('Kategori eklenemedi', toUserMessage(cause));
-                  } finally {
-                    setCreatingCategory(false);
-                  }
-                }}
+      <Modal
+        visible={showNewCategory}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setShowNewCategory(false);
+          Keyboard.dismiss();
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalOverlay}
+          keyboardVerticalOffset={0}
+        >
+          <Pressable
+            onPress={() => {
+              setShowNewCategory(false);
+              Keyboard.dismiss();
+            }}
+            style={styles.modalBackdrop}
+            accessibilityLabel="Modalı kapat"
+          >
+            <View style={styles.modal}>
+              <Text style={styles.modalTitle}>
+                Yeni {type === 'income' ? 'Gelir' : 'Gider'} Kategorisi
+              </Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="Kategori adı"
+                value={newCategoryName}
+                onChangeText={setNewCategoryName}
+                maxLength={40}
+                autoCapitalize="words"
+                autoFocus
               />
+              <TextInput
+                style={styles.modalInput}
+                placeholder="İkon (emoji) - isteğe bağlı"
+                value={newCategoryIcon}
+                onChangeText={setNewCategoryIcon}
+                maxLength={8}
+              />
+              <View style={styles.modalActions}>
+                <AppButton title="Vazgeç" onPress={() => {
+                  setShowNewCategory(false);
+                  Keyboard.dismiss();
+                }} />
+                <AppButton
+                  title={creatingCategory ? 'Ekleniyor...' : 'Ekle ve seç'}
+                  primary
+                  disabled={creatingCategory || !newCategoryName.trim()}
+                  onPress={async () => {
+                    const name = newCategoryName.trim();
+                    if (!name) return;
+                    setCreatingCategory(true);
+                    try {
+                      const kind = type === 'income' ? 'income' : 'expense';
+                      const category = await createCategory(db, {
+                        name,
+                        kind,
+                        icon: newCategoryIcon.trim() || undefined,
+                      });
+                      setCategoryId(category.id);
+                      setShowNewCategory(false);
+                      setNewCategoryName('');
+                      setNewCategoryIcon('');
+                      Keyboard.dismiss();
+                    } catch (cause) {
+                      Alert.alert('Kategori eklenemedi', toUserMessage(cause));
+                    } finally {
+                      setCreatingCategory(false);
+                    }
+                  }}
+                />
+              </View>
             </View>
-          </View>
-        </View>
-      )}
+          </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -639,15 +665,14 @@ const styles = StyleSheet.create({
   previewRow: { fontSize: 13, color: '#374151' },
   // Modal styles
   modalOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'center',
-    padding: 16,
-    zIndex: 100,
+    justifyContent: 'flex-start',
+    paddingTop: 80,
+    paddingHorizontal: 16,
+  },
+  modalBackdrop: {
+    flex: 1,
   },
   modal: {
     backgroundColor: '#ffffff',

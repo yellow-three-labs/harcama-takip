@@ -38,6 +38,23 @@ describe('Categories repository', () => {
       expect(category.name).toBe('Temizlik Test');
     });
 
+    it('sadece boşluklardan oluşan ad reddedilir', async () => {
+      await expect(createCategory(db, { name: '   ', kind: 'expense' })).rejects.toThrow(
+        /Kategori adı zorunludur/i,
+      );
+      await expect(createCategory(db, { name: '\t\n', kind: 'expense' })).rejects.toThrow(
+        /Kategori adı zorunludur/i,
+      );
+    });
+
+    it('içerisinde boşluk olan ad trim edilerek kaydedilir', async () => {
+      const category = await createCategory(db, {
+        name: '  Market2  ',
+        kind: 'expense',
+      });
+      expect(category.name).toBe('Market2');
+    });
+
     it('aynı türde aynı ada sahip kategori reddedilir (Türkçe büyük/küçük harf duyarsız)', async () => {
       await createCategory(db, { name: 'Temizlik Test', kind: 'expense' });
       await expect(createCategory(db, { name: 'temizlik test', kind: 'expense' })).rejects.toThrow(
@@ -171,6 +188,26 @@ describe('Categories repository', () => {
       await expect(updateCategory(db, anotherParent.id, { parentId: child.id })).rejects.toThrow(
         /Ebeveyn kategori ana kategori olmalı/i,
       );
+    });
+
+    it('alt kategorisi olan kategori başka bir kategorinin altına alınamaz', async () => {
+      const parent1 = await createCategory(db, { name: 'Market Alışveriş Test', kind: 'expense' });
+      const child = await createCategory(db, { name: 'Meyve', kind: 'expense', parentId: parent1.id });
+      const parent2 = await createCategory(db, { name: 'Yeme-İçme Harcaması Test', kind: 'expense' });
+
+      // parent1'in alt kategorisi (child) var, parent1'i parent2'nin altına almaya çalış
+      await expect(updateCategory(db, parent1.id, { parentId: parent2.id })).rejects.toThrow(
+        /Alt kategorisi olan bir kategori başka bir kategorinin altına alınamaz/i,
+      );
+    });
+
+    it('alt kategorisi olmayan kategori başka bir kategorinin altına alınabilir', async () => {
+      const parent1 = await createCategory(db, { name: 'Market Alışveriş Test', kind: 'expense' });
+      const parent2 = await createCategory(db, { name: 'Yeme-İçme Harcaması Test', kind: 'expense' });
+
+      // parent1'in alt kategorisi YOK, parent1'i parent2'nin altına alabilir
+      const updated = await updateCategory(db, parent1.id, { parentId: parent2.id });
+      expect(updated.parentId).toBe(parent2.id);
     });
 
     it('olmayan kategori için hata', async () => {
