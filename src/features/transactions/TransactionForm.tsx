@@ -26,6 +26,8 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { Card } from '@/src/components/Card';
+import { TextField } from '@/src/components/TextField';
 import { peopleQuery, selectableAccountsQuery } from '@/src/db/repositories/accounts';
 import { createCategory } from '@/src/db/repositories/categories';
 import type { TransactionInput } from '@/src/db/repositories/transactions';
@@ -36,6 +38,7 @@ import { validateSplits } from '@/src/domain/splits';
 import type { TransactionType } from '@/src/domain/types';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 const TYPE_OPTIONS: Array<{ value: TransactionType; label: string }> = [
   { value: 'expense', label: 'Gider' },
@@ -82,6 +85,7 @@ export default function TransactionForm({
   onSave,
   footer,
 }: TransactionFormProps) {
+  const { theme } = useTheme();
   const db = useDatabase();
   const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
   const [amountText, setAmountText] = useState(
@@ -277,15 +281,15 @@ export default function TransactionForm({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
       {hasNoAccounts ? (
-        <View style={styles.warningBox}>
-          <Text style={styles.warningText}>İşlem eklemek için önce bir hesap gerekiyor.</Text>
+        <Card style={styles.warningBox}>
+          <Text style={[styles.warningText, { color: theme.colors.warning }]}>İşlem eklemek için önce bir hesap gerekiyor.</Text>
           <AppButton title="Hesap ekle" onPress={goToAccounts} />
-        </View>
+        </Card>
       ) : null}
 
-      <Text style={styles.heading}>İşlem türü</Text>
+      <Text style={[styles.heading, { color: theme.colors.text }]}>İşlem türü</Text>
       <View style={styles.row}>
         {TYPE_OPTIONS.map((option) => (
           <AppButton
@@ -297,16 +301,15 @@ export default function TransactionForm({
         ))}
       </View>
 
-      <Text style={styles.heading}>Tutar</Text>
-      <TextInput
-        style={styles.input}
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Tutar</Text>
+      <TextField
         placeholder="Örn. 1250,75"
         value={amountText}
         onChangeText={setAmountText}
-        keyboardType="decimal-pad"
+        rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
       />
 
-      <Text style={styles.heading}>Hesap</Text>
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Hesap</Text>
       <View style={styles.row}>
         {accountList.map((account) => (
           <AppButton
@@ -324,7 +327,7 @@ export default function TransactionForm({
       </View>
       {type === 'transfer' ? (
         <>
-          <Text style={styles.heading}>Hedef hesap</Text>
+          <Text style={[styles.heading, { color: theme.colors.text }]}>Hedef hesap</Text>
           <View style={styles.row}>
             {accountList
               .filter((account) => account.id !== effectiveAccountId)
@@ -340,7 +343,7 @@ export default function TransactionForm({
         </>
       ) : (
         <>
-          <Text style={styles.heading}>Kategori</Text>
+          <Text style={[styles.heading, { color: theme.colors.text }]}>Kategori</Text>
           <View style={styles.row}>
             {(() => {
               // Ana kategorileri ve alt kategorileri ayrı ayrı göster
@@ -404,7 +407,7 @@ export default function TransactionForm({
         </>
       )}
 
-      <Text style={styles.heading}>Tarih</Text>
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Tarih</Text>
       {Platform.OS === 'ios' ? (
         <DateTimePicker
           value={date}
@@ -419,27 +422,31 @@ export default function TransactionForm({
           accessibilityLabel="Tarih seç"
           onPress={openDatePicker}
           style={styles.dateField}>
-          <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
-          <Ionicons name="calendar-outline" size={20} color="#2563eb" />
+          <Text style={[styles.dateText, { color: theme.colors.text }]}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+          <Ionicons name="calendar-outline" size={20} color={theme.colors.primary} />
         </Pressable>
       )}
 
-      <Text style={styles.heading}>Not</Text>
-      <TextInput style={styles.input} value={note} onChangeText={setNote} placeholder="İsteğe bağlı" />
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Not</Text>
+      <TextField value={note} onChangeText={setNote} placeholder="İsteğe bağlı" multiline />
 
       {type !== 'transfer' ? (
         <View style={styles.toggleRow}>
-          <Text style={styles.toggleLabel}>Böl (alt kalemler)</Text>
-          <Switch value={splitEnabled} onValueChange={toggleSplit} />
+          <Text style={[styles.toggleLabel, { color: theme.colors.text }]}>Böl (alt kalemler)</Text>
+          <Switch
+            value={splitEnabled}
+            onValueChange={toggleSplit}
+            trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+          />
         </View>
       ) : null}
-      <Text style={styles.hint}>Bölme ve taksit aynı anda seçilemez (prototip sınırı).</Text>
+      <Text style={[styles.hint, { color: theme.colors.textMuted }]}>Bölme ve taksit aynı anda seçilemez (prototip sınırı).</Text>
 
       {splitEnabled ? (
-        <View style={styles.section}>
+        <Card style={styles.section}>
           {rows.map((row, index) => (
             <View key={row.key} style={styles.splitRow}>
-              <Text style={styles.splitTitle}>Alt kalem {index + 1}</Text>
+              <Text style={[styles.splitTitle, { color: theme.colors.text }]}>Alt kalem {index + 1}</Text>
               <View style={styles.row}>
                 {relevantCategories.map((category) => (
                   <AppButton
@@ -450,15 +457,13 @@ export default function TransactionForm({
                   />
                 ))}
               </View>
-              <TextInput
-                style={styles.input}
+              <TextField
                 placeholder="Tutar"
                 value={row.amount}
                 onChangeText={(value) => updateRow(row.key, { amount: value })}
-                keyboardType="decimal-pad"
+                rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
               />
-              <TextInput
-                style={styles.input}
+              <TextField
                 placeholder="Not"
                 value={row.note}
                 onChangeText={(value) => updateRow(row.key, { note: value })}
@@ -480,49 +485,50 @@ export default function TransactionForm({
               ])
             }
           />
-          <Text style={[styles.remaining, remaining === 0 ? styles.ok : styles.bad]}>
+          <Text style={[styles.remaining, { color: remaining === 0 ? theme.colors.income : theme.colors.expense }]}>
             Kalan: {formatTRY(remaining)}
           </Text>
-          {!splitsValid ? <Text style={styles.warning}>Tüm alt kalemlere tutar girin</Text> : null}
-        </View>
+          {!splitsValid ? <Text style={[styles.warning, { color: theme.colors.expense }]}>Tüm alt kalemlere tutar girin</Text> : null}
+        </Card>
       ) : null}
 
       {cardAccount ? (
         <View style={styles.toggleRow}>
-          <Text style={styles.toggleLabel}>Taksit</Text>
-          <Switch value={installmentEnabled} onValueChange={toggleInstallment} />
+          <Text style={[styles.toggleLabel, { color: theme.colors.text }]}>Taksit</Text>
+          <Switch
+            value={installmentEnabled}
+            onValueChange={toggleInstallment}
+            trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+          />
         </View>
       ) : null}
 
       {installmentEnabled && cardAccount ? (
-        <View style={styles.section}>
-          <Text style={styles.hint}>Kesim günü: {cardAccount.statementDay} (hesaptan alınır)</Text>
-          <TextInput
-            style={styles.input}
+        <Card style={styles.section}>
+          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>Kesim günü: {cardAccount.statementDay} (hesaptan alınır)</Text>
+          <TextField
             placeholder="Taksit sayısı (2-12)"
             value={installmentCount}
             onChangeText={setInstallmentCount}
-            keyboardType="number-pad"
           />
-          <TextInput
-            style={styles.input}
+          <TextField
             placeholder="Vade farkı (TL)"
             value={interestText}
             onChangeText={setInterestText}
-            keyboardType="decimal-pad"
+            rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
           />
           {schedule.length > 0 ? (
             <View style={styles.preview}>
-              <Text style={styles.previewTitle}>Taksit önizlemesi</Text>
+              <Text style={[styles.previewTitle, { color: theme.colors.text }]}>Taksit önizlemesi</Text>
               {schedule.map((item) => (
-                <Text key={item.seq} style={styles.previewRow}>
+                <Text key={item.seq} style={[styles.previewRow, { color: theme.colors.textMuted }]}>
                   {format(item.statementDate, 'd MMM yyyy', { locale: tr })} —{' '}
                   {formatTRY(item.amountMinor + item.interestMinor)}
                 </Text>
               ))}
             </View>
           ) : null}
-        </View>
+        </Card>
       ) : null}
 
       {saving ? (
@@ -563,25 +569,19 @@ export default function TransactionForm({
             accessibilityLabel="Modalı kapat"
           />
           {/* Kart — Pressable'ın KARDEŞİ, üstte; karta dokunma arka plana geçmez */}
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>
+          <Card style={styles.modal}>
+            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
               Yeni {type === 'income' ? 'Gelir' : 'Gider'} Kategorisi
             </Text>
-            <TextInput
-              style={styles.modalInput}
+            <TextField
               placeholder="Kategori adı"
               value={newCategoryName}
               onChangeText={setNewCategoryName}
-              maxLength={40}
-              autoCapitalize="words"
-              autoFocus
             />
-            <TextInput
-              style={styles.modalInput}
+            <TextField
               placeholder="İkon (emoji) - isteğe bağlı"
               value={newCategoryIcon}
               onChangeText={setNewCategoryIcon}
-              maxLength={8}
             />
             <View style={styles.modalActions}>
               <AppButton title="Vazgeç" onPress={() => {
@@ -616,7 +616,7 @@ export default function TransactionForm({
                 }}
               />
             </View>
-          </View>
+          </Card>
         </KeyboardAvoidingView>
       </Modal>
     </ScrollView>
@@ -624,29 +624,25 @@ export default function TransactionForm({
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 100, gap: 8, backgroundColor: '#ffffff' },
+  container: { padding: 16, paddingBottom: 100, gap: 8 },
   warningBox: {
     padding: 12,
     borderRadius: 10,
-    backgroundColor: '#fef3c7',
     gap: 8,
   },
-  warningText: { color: '#92400e', fontSize: 14, fontWeight: '600' },
+  warningText: { fontSize: 14, fontWeight: '600' },
   heading: { fontSize: 16, fontWeight: '700', marginTop: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   dateField: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 48,
     paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
     borderRadius: 8,
   },
-  dateText: { fontSize: 15, color: '#1f2937' },
-  hint: { fontSize: 12, color: '#6b7280' },
+  dateText: { fontSize: 15 },
+  hint: { fontSize: 12 },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -654,20 +650,17 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   toggleLabel: { fontSize: 16, fontWeight: '600' },
-  section: { padding: 12, borderRadius: 10, backgroundColor: '#f9fafb', gap: 8 },
-  splitRow: { padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#e5e7eb', gap: 6 },
+  section: { padding: 12, borderRadius: 10, gap: 8 },
+  splitRow: { padding: 10, borderRadius: 8, gap: 6 },
   splitTitle: { fontWeight: '600' },
   remaining: { fontSize: 15, fontWeight: '700' },
-  warning: { fontSize: 12, color: '#b91c1c' },
-  ok: { color: '#15803d' },
-  bad: { color: '#b91c1c' },
+  warning: { fontSize: 12 },
   preview: { gap: 2 },
   previewTitle: { fontWeight: '700', marginTop: 6 },
-  previewRow: { fontSize: 13, color: '#374151' },
+  previewRow: { fontSize: 13 },
   // Modal styles
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-start',
     paddingTop: 80,
     paddingHorizontal: 16,
@@ -676,8 +669,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   modal: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
     padding: 20,
     gap: 14,
     shadowColor: '#000',
@@ -687,12 +678,5 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   modalTitle: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
-  modalInput: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 15,
-  },
   modalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
 });
