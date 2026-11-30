@@ -20,6 +20,7 @@ import { installmentItems, transactions } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { summarizeDebts } from '@/src/domain/debts';
 import { formatTRY } from '@/src/domain/money';
+import { computeNetWorth } from '@/src/domain/netWorth';
 import { monthlyTotals } from '@/src/domain/reports';
 import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
@@ -67,6 +68,8 @@ export default function OzetEkrani() {
   const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
   const debts = summarizeDebts(peopleRows ?? [], entries);
   const statements = useCardStatements(activeAccounts);
+  const netWorth = computeNetWorth(activeAccounts, entries);
+  const monthDeltaMinor = totals.incomeMinor - totals.expenseMinor;
 
   return (
     <View style={styles.screen}>
@@ -83,6 +86,41 @@ export default function OzetEkrani() {
             <Text style={[styles.summaryValue, styles.expense]}>{formatTRY(totals.expenseMinor)}</Text>
           </View>
         </View>
+
+        {activeAccounts.length === 0 ? (
+          <View style={styles.statusCard}>
+            <Text style={styles.statusTitle}>Durumum</Text>
+            <Text style={styles.empty}>Henüz hesap yok — durumunuzu görmek için hesap ekleyin.</Text>
+            <AppButton title="Hesap ekle" onPress={() => router.push('/(tabs)/accounts')} />
+          </View>
+        ) : (
+          <View style={styles.statusCard}>
+            <Text style={styles.statusTitle}>Durumum</Text>
+            <Text
+              style={[
+                styles.statusNet,
+                netWorth.netMinor >= 0 ? styles.statusPositive : styles.statusNegative,
+              ]}>
+              {formatTRY(netWorth.netMinor)}
+            </Text>
+            <Text style={netWorth.netMinor >= 0 ? styles.statusPositive : styles.statusNegative}>
+              {netWorth.netMinor >= 0 ? 'Paranız var' : 'Eksidesiniz'}
+            </Text>
+            <Text style={styles.statusDetail}>
+              Nakit + banka: {formatTRY(netWorth.assetsMinor)}
+            </Text>
+            {netWorth.cardDebtMinor > 0 ? (
+              <Text style={styles.statusDetail}>
+                Kart borcu: −{formatTRY(netWorth.cardDebtMinor)}
+              </Text>
+            ) : null}
+            <Text style={styles.statusDetail}>
+              Bu ay: {monthDeltaMinor >= 0 ? '+' : '−'}
+              {formatTRY(Math.abs(monthDeltaMinor))} ({formatTRY(totals.incomeMinor)} / −
+              {formatTRY(totals.expenseMinor)})
+            </Text>
+          </View>
+        )}
 
         <AppButton title="İşlem ekle" primary onPress={() => router.push('/transaction/new')} />
 
@@ -116,7 +154,10 @@ export default function OzetEkrani() {
           );
         })}
         {activeAccounts.length === 0 ? (
-          <Text style={styles.empty}>Henüz hesap yok. Hesaplar sekmesinden ekleyin.</Text>
+          <View style={styles.emptyState}>
+            <Text style={styles.empty}>Henüz hesap yok. Hesaplar sekmesinden ekleyin.</Text>
+            <AppButton title="Hesap ekle" onPress={() => router.push('/(tabs)/accounts')} />
+          </View>
         ) : null}
       </ScrollView>
       <FloatingAddButton onPress={() => router.push('/transaction/new')} />
@@ -141,6 +182,12 @@ const styles = StyleSheet.create({
   summaryValue: { fontSize: 17, fontWeight: '600' },
   income: { color: '#15803d' },
   expense: { color: '#b91c1c' },
+  statusCard: { padding: 14, borderRadius: 10, backgroundColor: '#f3f4f6', gap: 4 },
+  statusTitle: { fontSize: 15, fontWeight: '700', color: '#1f2937' },
+  statusNet: { fontSize: 24, fontWeight: '700' },
+  statusPositive: { color: '#15803d', fontWeight: '600' },
+  statusNegative: { color: '#b91c1c', fontWeight: '600' },
+  statusDetail: { fontSize: 13, color: '#374151' },
   debtCard: { padding: 14, borderRadius: 10, backgroundColor: '#eff6ff', gap: 4 },
   debtTitle: { fontSize: 15, fontWeight: '700', color: '#1d4ed8' },
   account: {
@@ -157,6 +204,7 @@ const styles = StyleSheet.create({
   balance: { fontSize: 15, fontWeight: '600' },
   cardDetails: { width: '100%', gap: 2, paddingTop: 4 },
   empty: { color: '#6b7280', fontStyle: 'italic' },
+  emptyState: { gap: 8 },
   gear: { padding: 8 },
   pressed: { opacity: 0.6 },
 });
