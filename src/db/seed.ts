@@ -1,6 +1,7 @@
 import type { AppDatabase } from './client';
 import { newId } from './uuid';
-import { categories } from './schema';
+import { accounts, categories } from './schema';
+import { createAccount } from './repositories/accounts';
 
 export const DEFAULT_CATEGORIES = [
   { name: 'Market', kind: 'expense', icon: '🛒' },
@@ -35,4 +36,15 @@ export async function seedCategories(db: AppDatabase): Promise<void> {
       icon: category.icon,
     })),
   );
+}
+
+/**
+ * Gerçekten ilk kurulumda varsayılan nakit hesabı oluşturur. Herhangi bir hesap
+ * satırı (silinmiş/arşivli/kişi dahil) varsa hiçbir şey yapmaz.
+ */
+export async function seedDefaultAccount(db: AppDatabase): Promise<void> {
+  const existing = await db.select({ id: accounts.id }).from(accounts).limit(1);
+  if (existing.length > 0) return;
+
+  await createAccount(db, { name: 'Nakit', type: 'cash', openingBalanceMinor: 0 });
 }

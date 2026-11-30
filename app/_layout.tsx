@@ -7,7 +7,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import migrations from '@/drizzle/migrations';
 import AppButton from '@/src/components/AppButton';
 import { getDatabase, type AppDatabase } from '@/src/db/client';
-import { seedCategories } from '@/src/db/seed';
+import { seedCategories, seedDefaultAccount } from '@/src/db/seed';
 import { DatabaseContext } from '@/src/features/bootstrap/DatabaseContext';
 import { useBiometricGate } from '@/src/features/bootstrap/useBiometricGate';
 
@@ -27,12 +27,13 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
   useEffect(() => {
     if (!success) return;
     void seedCategories(db)
+      .then(() => seedDefaultAccount(db))
       .then(() => setSeeded(true))
       .catch((cause: unknown) => setSeedError(cause instanceof Error ? cause : new Error(String(cause))));
   }, [db, success]);
 
   if (migrationError) return <Mesaj>Migration hatası: {migrationError.message}</Mesaj>;
-  if (seedError) return <Mesaj>Varsayılan kategoriler yüklenemedi: {seedError.message}</Mesaj>;
+  if (seedError) return <Mesaj>Varsayılan veriler yüklenemedi: {seedError.message}</Mesaj>;
   if (!success || !seeded) {
     return (
       <View style={styles.center}>
