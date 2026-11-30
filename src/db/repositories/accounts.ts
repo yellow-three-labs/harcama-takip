@@ -1,6 +1,12 @@
 import { and, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
+import {
+  debtMoveDirection,
+  debtMoveForSide,
+  openingBalanceForDebt,
+  type DebtSide,
+} from '../../domain/debts';
 import type { AppDatabase } from '../client';
 import {
   accounts,
@@ -10,7 +16,7 @@ import {
   type Account,
 } from '../schema';
 import { newId } from '../uuid';
-import { purgeTransactionRows } from './transactions';
+import { purgeTransactionRows, transactionInputSchema } from './transactions';
 
 export const accountInputSchema = z
   .object({
@@ -113,6 +119,87 @@ export async function createAccount(db: AppDatabase, input: AccountInput): Promi
     .values({ id: newId(), ...values })
     .returning();
   return account;
+}
+
+/** Kişi ekleme formundaki "Eski borç" / "Şimdi verdim/aldım" kayıt şekli. */
+export type PersonDebtMode = 'opening' | 'now';
+
+export interface CreatePersonWithDebtInput {
+  name: string;
+  note?: string | null;
+  side: DebtSide;
+  /** Eski borçta açılış bakiyesi, "şimdi" seçeneğinde transfer tutarı. */
+  amountMinor: number;
+  date?: Date;
+  mode: PersonDebtMode;
+  /** "Şimdi" seçeneğinde paranın çıkacağı/gireceği hesap. */
+  accountId?: string | null;
+}
+
+/**
+ * Kişiyi ve gerekiyorsa "şimdi verdim/aldım" transferini tek SQLite
+ * transaction'ında oluşturur. Transfer yazılamazsa kişi de geri alınır.
+ */
+export async function createPersonWithDebt(
+  db: AppDatabase,
+  input: CreatePersonWithDebtInput,
+): Promise<Account> {
+  if (!Number.isSafeInteger(input.amountMinor) || input.amountMinor < 0) {
+    throw new TypeError('Borç tutarı negatif olmayan bir tamsayı kuruş olmalıdır');
+  }
+
+  const amountMinor = input.amountMinor;
+  const date = input.date ?? new Date();
+  const useTransfer = input.mode === 'now' && amountMinor > 0;
+  const moneyAccountId = input.accountId ?? null;
+  const transferKind = debtMoveForSide(input.side);
+  const toPerson = debtMoveDirection[transferKind] === 'to_person';
+
+  if (useTransfer && moneyAccountId === null) {
+    throw new Error('Şimdi eklenen borç için para hesabı seçilmelidir');
+  }
+
+  const personValues = accountInputSchema.parse({
+    name: input.name,
+    type: 'person',
+    openingBalanceMinor: useTransfer ? 0 : openingBalanceForDebt(input.side, amountMinor),
+    openingDate: useTransfer || amountMinor === 0 ? null : date,
+    note: input.note ?? null,
+  });
+  const personId = newId();
+
+  const transferValues =
+    useTransfer && moneyAccountId !== null
+      ? transactionInputSchema.parse({
+          type: 'transfer',
+          accountId: toPerson ? moneyAccountId : personId,
+          toAccountId: toPerson ? personId : moneyAccountId,
+          amountMinor,
+          date,
+          note: input.note?.trim() || null,
+          debtKind: transferKind,
+        })
+      : null;
+
+  await db.$client.withTransactionAsync(async () => {
+    await db.insert(accounts).values({ id: personId, ...personValues });
+    if (transferValues) {
+      await db.insert(transactions).values({
+        id: newId(),
+        type: transferValues.type,
+        accountId: transferValues.accountId,
+        toAccountId: transferValues.toAccountId ?? null,
+        amountMinor: transferValues.amountMinor,
+        date: transferValues.date ?? date,
+        note: transferValues.note ?? null,
+        debtKind: transferValues.debtKind ?? null,
+      });
+    }
+  });
+
+  const [created] = await db.select().from(accounts).where(eq(accounts.id, personId));
+  if (!created) throw new Error('Kişi oluşturulamadı');
+  return created;
 }
 
 export async function updateAccount(

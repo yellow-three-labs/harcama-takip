@@ -1,5 +1,6 @@
 import {
   debtBalanceAfter,
+  debtMoveForSide,
   debtOverpaymentMinor,
   openingBalanceForDebt,
   summarizeDebts,
@@ -95,6 +96,11 @@ describe('borç hareketi yönü', () => {
     expect(openingBalanceForDebt('owed_to_me', 30000)).toBe(30000);
     expect(openingBalanceForDebt('i_owe', 30000)).toBe(-30000);
     expect(openingBalanceForDebt('owed_to_me', 0)).toBe(0);
+  });
+
+  it('mevcut durum yönünü borç hareketi niyetine çevirir', () => {
+    expect(debtMoveForSide('owed_to_me')).toBe('lend');
+    expect(debtMoveForSide('i_owe')).toBe('borrow');
   });
 
   it('kişiye giden transfer bakiyeyi artırır, kişiden gelen azaltır', () => {

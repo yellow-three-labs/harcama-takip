@@ -71,6 +71,14 @@ export function openingBalanceForDebt(side: DebtSide, amountMinor: number): numb
   return side === 'owed_to_me' ? amountMinor : -amountMinor;
 }
 
+/**
+ * Kişi eklerken seçilen yönün hareket niyeti. "Bana borçlu" para benden
+ * kişiye gittiği için `lend`, "Ben borçluyum" kişiden bana geldiği için `borrow`.
+ */
+export function debtMoveForSide(side: DebtSide): DebtMoveKind {
+  return side === 'owed_to_me' ? 'lend' : 'borrow';
+}
+
 export function debtBalanceAfter(
   balanceMinor: number,
   direction: DebtDirection,
