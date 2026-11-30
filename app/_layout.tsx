@@ -6,16 +6,38 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import migrations from '@/drizzle/migrations';
 import AppButton from '@/src/components/AppButton';
-import { ThemeProvider } from '@/src/theme';
+import { ThemeProvider, useTheme } from '@/src/theme';
 import { getDatabase, type AppDatabase } from '@/src/db/client';
 import { seedCategories, seedDefaultAccount } from '@/src/db/seed';
 import { DatabaseContext } from '@/src/features/bootstrap/DatabaseContext';
 import { useBiometricGate } from '@/src/features/bootstrap/useBiometricGate';
 
-function Mesaj({ children }: { children: React.ReactNode }) {
+function Mesaj({ children, style }: { children: React.ReactNode; style?: any }) {
+  const { theme } = useTheme();
   return (
-    <View style={styles.center}>
-      <Text style={styles.message}>{children}</Text>
+    <View style={[styles.center, { backgroundColor: theme.colors.background }, style]}>
+      <Text style={[styles.message, { color: theme.colors.text }]}>{children}</Text>
+    </View>
+  );
+}
+
+function LoadingScreen({ message }: { message: string }) {
+  const { theme } = useTheme();
+  return (
+    <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+      <ActivityIndicator color={theme.colors.primary} />
+      <Text style={[styles.message, { color: theme.colors.textMuted }]}>{message}</Text>
+    </View>
+  );
+}
+
+function LockedScreen({ onRetry, error }: { onRetry: () => void; error?: string | null }) {
+  const { theme } = useTheme();
+  return (
+    <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+      <Text style={[styles.title, { color: theme.colors.text }]}>Uygulama kilitli</Text>
+      {error ? <Text style={[styles.message, { color: theme.colors.danger }]}>{error}</Text> : null}
+      <AppButton title="Kilidi aç" primary onPress={onRetry} />
     </View>
   );
 }
@@ -24,6 +46,7 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
   const { success, error: migrationError } = useMigrations(db, migrations);
   const [seedError, setSeedError] = useState<Error | null>(null);
   const [seeded, setSeeded] = useState(false);
+  const { theme } = useTheme();
 
   useEffect(() => {
     if (!success) return;
@@ -36,17 +59,19 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
   if (migrationError) return <Mesaj>Migration hatası: {migrationError.message}</Mesaj>;
   if (seedError) return <Mesaj>Varsayılan veriler yüklenemedi: {seedError.message}</Mesaj>;
   if (!success || !seeded) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={styles.message}>Veritabanı hazırlanıyor…</Text>
-      </View>
-    );
+    return <LoadingScreen message="Veritabanı hazırlanıyor…" />;
   }
 
   return (
     <DatabaseContext.Provider value={db}>
-      <Stack>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: theme.colors.surface },
+          headerTintColor: theme.colors.text,
+          headerTitleStyle: { color: theme.colors.text },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: theme.colors.background },
+        }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="transaction/new" options={{ title: 'İşlem ekle', presentation: 'modal' }} />
         <Stack.Screen
@@ -79,6 +104,7 @@ function InnerRootLayout() {
   const gate = useBiometricGate();
   const [db, setDb] = useState<AppDatabase | null>(null);
   const [dbError, setDbError] = useState<Error | null>(null);
+  const { theme } = useTheme();
 
   useEffect(() => {
     if (gate.status !== 'unlocked') return;
@@ -87,27 +113,42 @@ function InnerRootLayout() {
       .catch((cause: unknown) => setDbError(cause instanceof Error ? cause : new Error(String(cause))));
   }, [gate.status]);
 
+  // StatusBar - tema içinde render et
+  const statusBarStyle = theme.scheme === 'dark' ? 'light' : 'dark';
+
   if (gate.status === 'checking' || (gate.status === 'unlocked' && !db && !dbError)) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={styles.message}>Harcama Takip açılıyor…</Text>
-      </View>
+      <>
+        <StatusBar style={statusBarStyle} animated />
+        <LoadingScreen message="Harcama Takip açılıyor…" />
+      </>
     );
   }
 
   if (gate.status === 'locked') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.title}>Uygulama kilitli</Text>
-        {gate.error ? <Text style={styles.message}>{gate.error}</Text> : null}
-        <AppButton title="Kilidi aç" primary onPress={() => void gate.retry()} />
-      </View>
+      <>
+        <StatusBar style={statusBarStyle} animated />
+        <LockedScreen onRetry={() => void gate.retry()} error={gate.error} />
+      </>
     );
   }
 
-  if (dbError) return <Mesaj>Veritabanı açılamadı: {dbError.message}</Mesaj>;
-  return <HazirUygulama db={db!} />;
+  if (dbError) {
+    return (
+      <>
+        <StatusBar style={statusBarStyle} animated />
+        <Mesaj>Veritabanı açılamadı: {dbError.message}</Mesaj>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <StatusBar style={statusBarStyle} animated />
+      <HazirUygulama db={db!} />
+    </>
+  );
 }
 
 export default function RootLayout() {
@@ -125,7 +166,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 16,
     padding: 24,
-    backgroundColor: '#ffffff',
   },
   title: {
     fontSize: 22,
@@ -134,6 +174,5 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 15,
     textAlign: 'center',
-    color: '#4b5563',
   },
 });

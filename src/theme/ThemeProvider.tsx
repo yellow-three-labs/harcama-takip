@@ -28,14 +28,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Tercih yükle
   useEffect(() => {
     let mounted = true;
-    SecureStore.getItemAsync(themePreferenceKey).then((value) => {
-      if (mounted) {
-        if (value === 'light' || value === 'dark' || value === 'system') {
-          setPreferenceState(value);
+    SecureStore.getItemAsync(themePreferenceKey)
+      .then((value) => {
+        if (mounted) {
+          if (value === 'light' || value === 'dark' || value === 'system') {
+            setPreferenceState(value);
+          }
+          setLoaded(true);
         }
-        setLoaded(true);
-      }
-    });
+      })
+      .catch(() => {
+        if (mounted) setLoaded(true);
+      });
     return () => {
       mounted = false;
     };
@@ -44,7 +48,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Tercih değiştiğinde kaydet ve arkaplanı güncelle
   const setPreference = async (newPreference: ThemePreference) => {
     setPreferenceState(newPreference);
-    await SecureStore.setItemAsync(themePreferenceKey, newPreference);
+    try {
+      await SecureStore.setItemAsync(themePreferenceKey, newPreference);
+    } catch {
+      // Yazma hatası sessizce yutulur, seçim yine de uygulanır
+    }
     await applyBackgroundColor(newPreference, systemScheme);
   };
 

@@ -11,6 +11,18 @@ const TAB_ICONS = {
   borclar: 'people-outline',
 } as const;
 
+import type { ThemeColors } from '@/src/theme';
+
+function TabIcon({ name, themeColors, color, size }: { name: keyof typeof TAB_ICONS; themeColors: ThemeColors; color: ColorValue; size: number }) {
+  return (
+    <Ionicons
+      name={TAB_ICONS[name]}
+      size={size}
+      color={typeof color === 'number' || color === null ? themeColors.tabInactive : color}
+    />
+  );
+}
+
 export default function TabLayout() {
   const { theme } = useTheme();
 
@@ -34,65 +46,35 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Özet',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name={TAB_ICONS.index}
-              size={size}
-              color={typeof color === 'number' || color === null ? theme.colors.tabInactive : color}
-            />
-          ),
+          tabBarIcon: ({ color, size }) => <TabIcon name="index" themeColors={theme.colors} color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
           title: 'İşlemler',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name={TAB_ICONS.transactions}
-              size={size}
-              color={typeof color === 'number' || color === null ? theme.colors.tabInactive : color}
-            />
-          ),
+          tabBarIcon: ({ color, size }) => <TabIcon name="transactions" themeColors={theme.colors} color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="accounts"
         options={{
           title: 'Hesaplar',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name={TAB_ICONS.accounts}
-              size={size}
-              color={typeof color === 'number' || color === null ? theme.colors.tabInactive : color}
-            />
-          ),
+          tabBarIcon: ({ color, size }) => <TabIcon name="accounts" themeColors={theme.colors} color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="reports"
         options={{
           title: 'Raporlar',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name={TAB_ICONS.reports}
-              size={size}
-              color={typeof color === 'number' || color === null ? theme.colors.tabInactive : color}
-            />
-          ),
+          tabBarIcon: ({ color, size }) => <TabIcon name="reports" themeColors={theme.colors} color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="borclar"
         options={{
           title: 'Borçlar',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name={TAB_ICONS.borclar}
-              size={size}
-              color={typeof color === 'number' || color === null ? theme.colors.tabInactive : color}
-            />
-          ),
+          tabBarIcon: ({ color, size }) => <TabIcon name="borclar" themeColors={theme.colors} color={color} size={size} />,
         }}
       />
     </Tabs>
