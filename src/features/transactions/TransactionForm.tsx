@@ -313,10 +313,6 @@ export default function TransactionForm({
           />
         ))}
       </View>
-      {hasNoAccounts ? (
-        <Text style={styles.hint}>İşlem kaydetmek için önce bir hesap ekleyin.</Text>
-      ) : null}
-
       {type === 'transfer' ? (
         <>
           <Text style={styles.heading}>Hedef hesap</Text>
@@ -473,7 +469,13 @@ export default function TransactionForm({
       {saving ? (
         <ActivityIndicator />
       ) : (
-        <AppButton title={saveLabel} primary disabled={!canSave} onPress={() => void handleSave()} />
+        <AppButton
+          title={saveLabel}
+          primary
+          // Hesap yokken de basılabilir kalsın; handleSave "Hesap yok" uyarısını gösterir.
+          disabled={!canSave && !hasNoAccounts}
+          onPress={() => void handleSave()}
+        />
       )}
       {footer}
     </ScrollView>

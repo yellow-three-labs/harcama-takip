@@ -154,10 +154,7 @@ export default function OzetEkrani() {
           );
         })}
         {activeAccounts.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.empty}>Henüz hesap yok. Hesaplar sekmesinden ekleyin.</Text>
-            <AppButton title="Hesap ekle" onPress={() => router.push('/(tabs)/accounts')} />
-          </View>
+          <Text style={styles.empty}>Henüz hesap yok.</Text>
         ) : null}
       </ScrollView>
       <FloatingAddButton onPress={() => router.push('/transaction/new')} />
@@ -204,7 +201,6 @@ const styles = StyleSheet.create({
   balance: { fontSize: 15, fontWeight: '600' },
   cardDetails: { width: '100%', gap: 2, paddingTop: 4 },
   empty: { color: '#6b7280', fontStyle: 'italic' },
-  emptyState: { gap: 8 },
   gear: { padding: 8 },
   pressed: { opacity: 0.6 },
 });
