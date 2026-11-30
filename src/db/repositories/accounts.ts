@@ -17,6 +17,7 @@ export const accountInputSchema = z
     name: z.string().trim().min(1, 'Hesap adı zorunludur').max(60),
     type: z.enum(['cash', 'bank', 'credit_card', 'person']),
     openingBalanceMinor: z.number().int().default(0),
+    openingDate: z.date().nullable().optional(),
     note: z.string().max(240).nullable().optional(),
     statementDay: z.number().int().min(1, 'Kesim günü 1-31 arasında olmalıdır').max(31).nullable().optional(),
     dueDay: z.number().int().min(1, 'Son ödeme günü 1-31 arasında olmalıdır').max(31).nullable().optional(),
@@ -36,6 +37,7 @@ export const accountInputSchema = z
   })
   .transform((value) => ({
     ...value,
+    openingDate: value.type === 'person' ? (value.openingDate ?? null) : null,
     note: value.note ?? null,
     statementDay: value.type === 'credit_card' ? (value.statementDay ?? null) : null,
     dueDay: value.type === 'credit_card' ? (value.dueDay ?? null) : null,

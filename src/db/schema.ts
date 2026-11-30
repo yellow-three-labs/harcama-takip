@@ -25,6 +25,8 @@ export const accounts = sqliteTable(
     type: text('type', { enum: ['cash', 'bank', 'credit_card', 'person'] }).notNull(),
     currency: text('currency').notNull().default('TRY'),
     openingBalanceMinor: integer('opening_balance_minor').notNull().default(0),
+    /** Yalnız kişi hesabındaki eski borcun tarihi; para hesaplarında null. */
+    openingDate: integer('opening_date', { mode: 'timestamp' }),
     note: text('note'),
     statementDay: integer('statement_day'),
     dueDay: integer('due_day'),

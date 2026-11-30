@@ -19,7 +19,7 @@ const DDL = `
 CREATE TABLE accounts (
   id text PRIMARY KEY NOT NULL, name text NOT NULL, type text NOT NULL,
   currency text DEFAULT 'TRY' NOT NULL, opening_balance_minor integer DEFAULT 0 NOT NULL,
-  note text, statement_day integer, due_day integer, credit_limit_minor integer,
+  opening_date integer, note text, statement_day integer, due_day integer, credit_limit_minor integer,
   archived integer DEFAULT false NOT NULL,
   created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer
 );

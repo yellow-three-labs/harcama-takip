@@ -67,6 +67,8 @@ const accountSchema = z.object({
   type: z.enum(['cash', 'bank', 'credit_card', 'person']),
   currency: z.string(),
   openingBalanceMinor: minor,
+  // Eski yedeklerde bu alan yoktur; null olarak geri yüklenebilmelidir.
+  openingDate: isoDate.nullable().default(null),
   note: z.string().nullable().default(null),
   statementDay: minor.nullable(),
   dueDay: minor.nullable(),

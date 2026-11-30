@@ -10,6 +10,7 @@ const backupData: BackupData = {
       type: 'cash',
       currency: 'TRY',
       openingBalanceMinor: 125075,
+      openingDate: null,
       note: null,
       statementDay: null,
       dueDay: null,
@@ -112,6 +113,7 @@ describe('serializeBackup', () => {
     expect(snapshot.version).toBe(1);
     expect(snapshot.exportedAt).toBe('2026-01-15T10:30:00.000Z');
     expect(snapshot.accounts[0].createdAt).toBe('2026-01-01T00:00:00.000Z');
+    expect(snapshot.accounts[0].openingDate).toBeNull();
     expect(snapshot.accounts[0].deletedAt).toBeNull();
     expect(snapshot.transactions[0].date).toBe('2026-01-05T12:00:00.000Z');
     expect(snapshot.installmentPlans[0].firstStatementDate).toBe('2026-02-01T00:00:00.000Z');
@@ -125,6 +127,29 @@ describe('serializeBackup', () => {
 
     expect(exported).toBeGreaterThanOrEqual(before);
     expect(exported).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('kişi hesabının eski borç tarihini ISO metne çevirir', () => {
+    const openingDate = new Date('2026-11-28T00:00:00.000Z');
+    const withPerson: BackupData = {
+      ...backupData,
+      accounts: [
+        ...backupData.accounts,
+        {
+          ...backupData.accounts[0],
+          id: 'person-1',
+          name: 'Abim',
+          type: 'person',
+          openingBalanceMinor: 200000,
+          openingDate,
+        },
+      ],
+    };
+
+    const snapshot = serializeBackup(withPerson, EXPORTED_AT);
+
+    expect(snapshot.accounts[1].openingDate).toBe(openingDate.toISOString());
+    expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
   it('boş listeleri korur', () => {
@@ -161,6 +186,17 @@ describe('parseBackup', () => {
     const snapshot = serializeBackup(emptyBackup, EXPORTED_AT);
 
     expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
+  it('openingDate alanı olmayan eski yedeği null ile kabul eder', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      accounts: Record<string, unknown>[];
+    };
+    delete snapshot.accounts[0].openingDate;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+
+    expect(parsed.accounts[0].openingDate).toBeNull();
   });
 
   it('bozuk JSON için Türkçe hata fırlatır', () => {
