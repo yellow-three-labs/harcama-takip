@@ -19,7 +19,7 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
-import { parseBackup, serializeBackup } from '@/src/lib/backup';
+import { parseBackup, serializeBackup, accountInsertFromBackup } from '@/src/lib/backup';
 import { toTransactionsCsv } from '@/src/lib/csv';
 import { toUserMessage } from '@/src/lib/errors';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
@@ -151,21 +151,7 @@ export default function AyarlarEkrani() {
         await db.delete(accounts);
 
         if (snapshot.accounts.length > 0) await db.insert(accounts).values(
-          snapshot.accounts.map((row) => ({
-            id: row.id,
-            name: row.name,
-            type: row.type,
-            currency: row.currency,
-            openingBalanceMinor: row.openingBalanceMinor,
-            note: row.note ?? null,
-            statementDay: row.statementDay,
-            dueDay: row.dueDay,
-            creditLimitMinor: row.creditLimitMinor,
-            archived: row.archived,
-            createdAt: toDate(row.createdAt),
-            updatedAt: toDate(row.updatedAt),
-            deletedAt: row.deletedAt ? toDate(row.deletedAt) : null,
-          })),
+          snapshot.accounts.map(accountInsertFromBackup),
         );
         if (snapshot.categories.length > 0) await db.insert(categories).values(
           snapshot.categories.map((row) => ({

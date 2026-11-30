@@ -1,4 +1,11 @@
-import { parseBackup, serializeBackup, type BackupData } from '../backup';
+import { format } from 'date-fns';
+
+import {
+  accountInsertFromBackup,
+  parseBackup,
+  serializeBackup,
+  type BackupData,
+} from '../backup';
 
 const EXPORTED_AT = new Date('2026-01-15T10:30:00.000Z');
 
@@ -247,5 +254,57 @@ describe('parseBackup', () => {
       transactions: [{ ...snapshot.transactions[0], amountMinor: 12.5 }],
     };
     expect(() => parseBackup(JSON.stringify(invalidMinor))).toThrow(/Geçersiz yedek verisi/);
+  });
+});
+
+describe('accountInsertFromBackup', () => {
+  it('yedeklenen eski borç tarihini aynı günle geri yükler', () => {
+    const openingDate = new Date('2026-11-28T00:00:00.000Z');
+    const snapshot = serializeBackup(
+      {
+        ...backupData,
+        accounts: [
+          { ...backupData.accounts[0], id: 'person-1', type: 'person', openingDate },
+        ],
+      },
+      EXPORTED_AT,
+    );
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+    const insert = accountInsertFromBackup(parsed.accounts[0]);
+
+    expect(insert.openingDate).toBeInstanceOf(Date);
+    expect(format(insert.openingDate!, 'yyyy-MM-dd')).toBe(format(openingDate, 'yyyy-MM-dd'));
+  });
+
+  it('openingDate alanı olmayan eski yedekte null yazar', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      accounts: Record<string, unknown>[];
+    };
+    delete snapshot.accounts[0].openingDate;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+    const insert = accountInsertFromBackup(parsed.accounts[0]);
+
+    expect(parsed.accounts[0].openingDate).toBeNull();
+    expect(insert.openingDate).toBeNull();
+  });
+
+  it('diğer hesap alanlarını ve tarihleri korur', () => {
+    const parsed = parseBackup(JSON.stringify(serializeBackup(backupData, EXPORTED_AT)));
+    const insert = accountInsertFromBackup(parsed.accounts[0]);
+
+    expect(insert).toMatchObject({
+      id: 'acc-1',
+      name: 'Nakit',
+      type: 'cash',
+      currency: 'TRY',
+      openingBalanceMinor: 125075,
+      note: null,
+      archived: false,
+      deletedAt: null,
+    });
+    expect(insert.createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
+    expect(insert.updatedAt).toEqual(new Date('2026-01-02T00:00:00.000Z'));
   });
 });

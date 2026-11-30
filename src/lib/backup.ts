@@ -12,6 +12,7 @@ import type {
 import { toUserMessage } from './errors';
 
 type TransactionSplit = typeof import('../db/schema').transactionSplits.$inferSelect;
+type AccountInsert = typeof import('../db/schema').accounts.$inferInsert;
 
 /** Tablo satırındaki Date alanlarını JSON'da ISO metne çevirir. */
 type Serialized<T> = {
@@ -201,4 +202,36 @@ export function parseBackup(json: string): BackupSnapshot {
   }
 
   return result.data;
+}
+
+/** Yedekteki ISO tarih metnini Date'e çevirir; bozuksa Türkçe hata fırlatır. */
+function backupDate(value: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Geçersiz yedek tarihi: ${value}`);
+  }
+  return date;
+}
+
+/**
+ * Yedekteki bir hesap satırını veritabanına yazılacak değere çevirir.
+ * `openingDate` (eski borç tarihi) dahil tüm alanlar taşınır; alan yoksa null kalır.
+ */
+export function accountInsertFromBackup(row: Serialized<Account>): AccountInsert {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    currency: row.currency,
+    openingBalanceMinor: row.openingBalanceMinor,
+    openingDate: row.openingDate ? backupDate(row.openingDate) : null,
+    note: row.note ?? null,
+    statementDay: row.statementDay,
+    dueDay: row.dueDay,
+    creditLimitMinor: row.creditLimitMinor,
+    archived: row.archived,
+    createdAt: backupDate(row.createdAt),
+    updatedAt: backupDate(row.updatedAt),
+    deletedAt: row.deletedAt ? backupDate(row.deletedAt) : null,
+  };
 }
