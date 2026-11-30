@@ -4,7 +4,7 @@ import { isNull } from 'drizzle-orm';
 import { format } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useNavigation, useRouter } from 'expo-router';
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -14,8 +14,12 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { Card } from '@/src/components/Card';
+import { ListRow } from '@/src/components/ListRow';
+import { MoneyText } from '@/src/components/MoneyText';
+import { SectionHeader } from '@/src/components/SectionHeader';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
-import { activeMoneyAccountsQuery, peopleQuery } from '@/src/db/repositories/accounts';
+import { activeMoneyAccountsQuery } from '@/src/db/repositories/accounts';
 import { installmentItems, transactions } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { summarizeDebts } from '@/src/domain/debts';
@@ -25,15 +29,17 @@ import { monthlyTotals } from '@/src/domain/reports';
 import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { useTheme } from '@/src/theme';
 
-const TYPE_LABELS = {
-  cash: 'Nakit',
-  bank: 'Banka',
-  credit_card: 'Kredi kartı',
-  person: 'Kişi',
+const ACCOUNT_ICONS = {
+  cash: 'cash-outline',
+  bank: 'business-outline',
+  credit_card: 'card-outline',
+  person: 'person-outline',
 } as const;
 
 export default function OzetEkrani() {
+  const { theme } = useTheme();
   const db = useDatabase();
   const router = useRouter();
   const navigation = useNavigation();
@@ -43,17 +49,16 @@ export default function OzetEkrani() {
       headerRight: () => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Ayarlar"
-          onPress={() => router.push('/settings')}
+          accessibilityLabel="Daha fazla"
+          onPress={() => router.push('/more')}
           style={({ pressed }) => [styles.gear, pressed && styles.pressed]}>
-          <Ionicons name="settings-outline" size={22} color="#2563eb" />
+          <Ionicons name="ellipsis-horizontal-circle-outline" size={26} color={theme.colors.text} />
         </Pressable>
       ),
     });
-  }, [navigation, router]);
+  }, [navigation, router, theme.colors.text]);
 
   const { data: accountRows } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
-  const { data: peopleRows } = useLiveQuery(peopleQuery(db), [db]);
   const { data: transactionRows } = useLiveQuery(
     db.select().from(transactions).where(isNull(transactions.deletedAt)),
     [db],
@@ -66,141 +71,161 @@ export default function OzetEkrani() {
   const entries = transactionRows ?? [];
   const activeAccounts = accountRows ?? [];
   const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
-  const debts = summarizeDebts(peopleRows ?? [], entries);
+  const debts = summarizeDebts([], entries);
   const statements = useCardStatements(activeAccounts);
   const netWorth = computeNetWorth(activeAccounts, entries);
   const monthDeltaMinor = totals.incomeMinor - totals.expenseMinor;
 
-  return (
-    <View style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <Text style={styles.heading}>Bu ay</Text>
-        <Text style={styles.subheading}>{format(new Date(), 'MMMM yyyy', { locale: tr })}</Text>
-        <View style={styles.summary}>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Gelir</Text>
-            <Text style={[styles.summaryValue, styles.income]}>{formatTRY(totals.incomeMinor)}</Text>
+  const monthLabel = useMemo(
+    () => format(new Date(), 'MMMM yyyy', { locale: tr }),
+    []
+  );
+
+  if (activeAccounts.length === 0) {
+    return (
+      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+        <ScrollView contentContainerStyle={styles.container}>
+          <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
+            <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>
           </View>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Gider</Text>
-            <Text style={[styles.summaryValue, styles.expense]}>{formatTRY(totals.expenseMinor)}</Text>
+          <Card>
+            <Text style={[styles.statusTitle, { color: theme.colors.textMuted }]}>Durumum</Text>
+            <Text style={[styles.empty, { color: theme.colors.textMuted }]}>Henüz hesap yok — durumunuzu görmek için hesap ekleyin.</Text>
+            <AppButton title="Hesap ekle" primary onPress={() => router.push('/(tabs)/accounts')} />
+          </Card>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <ScrollView contentContainerStyle={styles.container}>
+        {/* Ay etiketi */}
+        <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
+          <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>
+        </View>
+
+        {/* Durumum kartı */}
+        <Card>
+          <Text style={[styles.statusTitle, { color: theme.colors.textMuted }]}>Durumum</Text>
+          <MoneyText amountMinor={netWorth.netMinor} tone="auto" size="lg" />
+          <Text
+            style={[
+              styles.statusLabel,
+              netWorth.netMinor >= 0
+                ? { color: theme.colors.income, backgroundColor: theme.colors.incomeSoft }
+                : { color: theme.colors.expense, backgroundColor: theme.colors.expenseSoft },
+            ]}>
+            {netWorth.netMinor >= 0 ? 'Paranız var' : 'Eksidesiniz'}
+          </Text>
+          <View style={styles.detailRow}>
+            <Text style={[styles.detailLabel, { color: theme.colors.text }]}>Nakit + banka</Text>
+            <MoneyText amountMinor={netWorth.assetsMinor} tone="neutral" size="md" />
+          </View>
+          {netWorth.cardDebtMinor > 0 ? (
+            <View style={styles.detailRow}>
+              <Text style={[styles.detailLabel, { color: theme.colors.text }]}>Kart borcu</Text>
+              <MoneyText amountMinor={-netWorth.cardDebtMinor} tone="expense" size="md" />
+            </View>
+          ) : null}
+        </Card>
+
+        {/* Gelir / Gider yan yana */}
+        <View style={styles.incomeExpenseRow}>
+          <View style={[styles.incomeExpenseBox, { backgroundColor: theme.colors.incomeSoft }]}>
+            <View style={styles.incomeExpenseIcon}>
+              <Ionicons name="arrow-down-outline" size={22} color={theme.colors.income} />
+            </View>
+            <Text style={[styles.incomeExpenseLabel, { color: theme.colors.income }]}>Gelir</Text>
+            <MoneyText amountMinor={totals.incomeMinor} tone="income" size="md" />
+          </View>
+          <View style={[styles.incomeExpenseBox, { backgroundColor: theme.colors.expenseSoft }]}>
+            <View style={styles.incomeExpenseIcon}>
+              <Ionicons name="arrow-up-outline" size={22} color={theme.colors.expense} />
+            </View>
+            <Text style={[styles.incomeExpenseLabel, { color: theme.colors.expense }]}>Gider</Text>
+            <MoneyText amountMinor={totals.expenseMinor} tone="expense" size="md" />
           </View>
         </View>
 
-        {activeAccounts.length === 0 ? (
-          <View style={styles.statusCard}>
-            <Text style={styles.statusTitle}>Durumum</Text>
-            <Text style={styles.empty}>Henüz hesap yok — durumunuzu görmek için hesap ekleyin.</Text>
-            <AppButton title="Hesap ekle" onPress={() => router.push('/(tabs)/accounts')} />
-          </View>
-        ) : (
-          <View style={styles.statusCard}>
-            <Text style={styles.statusTitle}>Durumum</Text>
-            <Text
-              style={[
-                styles.statusNet,
-                netWorth.netMinor >= 0 ? styles.statusPositive : styles.statusNegative,
-              ]}>
-              {formatTRY(netWorth.netMinor)}
-            </Text>
-            <Text style={netWorth.netMinor >= 0 ? styles.statusPositive : styles.statusNegative}>
-              {netWorth.netMinor >= 0 ? 'Paranız var' : 'Eksidesiniz'}
-            </Text>
-            <Text style={styles.statusDetail}>
-              Nakit + banka: {formatTRY(netWorth.assetsMinor)}
-            </Text>
-            {netWorth.cardDebtMinor > 0 ? (
-              <Text style={styles.statusDetail}>
-                Kart borcu: −{formatTRY(netWorth.cardDebtMinor)}
-              </Text>
-            ) : null}
-            <Text style={styles.statusDetail}>
-              Bu ay: {monthDeltaMinor >= 0 ? '+' : '−'}
-              {formatTRY(Math.abs(monthDeltaMinor))} ({formatTRY(totals.incomeMinor)} / −
-              {formatTRY(totals.expenseMinor)})
-            </Text>
-          </View>
-        )}
+        {/* Borçlar kartı */}
+        <Card style={styles.debtCard}>
+          <ListRow
+            left={<Ionicons name="people-outline" size={22} color={theme.colors.primary} />}
+            title="Borçlar"
+            subtitle={`Alacak ${formatTRY(debts.receivableMinor)} · Borç ${formatTRY(debts.payableMinor)}`}
+            onPress={() => router.push('/debts')}
+          />
+        </Card>
 
-        <AppButton title="İşlem ekle" primary onPress={() => router.push('/transaction/new')} />
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Borçlar"
-          onPress={() => router.push('/debts')}
-          style={({ pressed }) => [styles.debtCard, pressed && styles.pressed]}>
-          <Text style={styles.debtTitle}>Borçlar</Text>
-          <Text>
-            Alacaklarım {formatTRY(debts.receivableMinor)} · Borçlarım {formatTRY(debts.payableMinor)}
-          </Text>
-        </Pressable>
-
-        <Text style={styles.heading}>Hesaplar</Text>
-        {activeAccounts.map((account) => {
-          const statement = account.type === 'credit_card' ? statements.get(account.id) : null;
-          return (
-            <View key={account.id} style={styles.account}>
-              <View>
-                <Text style={styles.accountName}>{account.name}</Text>
-                <Text style={styles.accountType}>{TYPE_LABELS[account.type]}</Text>
+        {/* Hesaplar */}
+        <SectionHeader title="Hesaplar" />
+        <Card>
+          {activeAccounts.map((account) => {
+            const statement = account.type === 'credit_card' ? statements.get(account.id) : null;
+            const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
+            const iconName = ACCOUNT_ICONS[account.type] ?? 'wallet-outline';
+            return (
+              <View key={account.id} style={styles.accountRowContainer}>
+                <ListRow
+                  left={<Ionicons name={iconName} size={22} color={theme.colors.primary} />}
+                  title={account.name}
+                  subtitle={account.type === 'credit_card' ? 'Kredi kartı' : account.type === 'bank' ? 'Banka' : 'Nakit'}
+                  value={<MoneyText amountMinor={balance} tone="auto" size="md" />}
+                />
+                {statement ? (
+                  <CardStatementLines statement={statement} theme={theme} />
+                ) : null}
               </View>
-              <Text style={styles.balance}>
-                {formatTRY(computeBalance(account.openingBalanceMinor, entries, account.id))}
-              </Text>
-              {statement ? (
-                <CardStatementLines statement={statement} style={styles.cardDetails} />
-              ) : null}
-            </View>
-          );
-        })}
-        {activeAccounts.length === 0 ? (
-          <Text style={styles.empty}>Henüz hesap yok.</Text>
-        ) : null}
+            );
+          })}
+        </Card>
       </ScrollView>
-      <FloatingAddButton onPress={() => router.push('/transaction/new')} />
+      <FloatingAddButton onPress={() => router.push('/transaction/new')} theme={theme} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#ffffff' },
-  container: { padding: 16, paddingBottom: 100, gap: 10 },
-  heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
-  subheading: { fontSize: 13, color: '#6b7280', marginTop: -8 },
-  summary: { flexDirection: 'row', gap: 12 },
-  summaryItem: {
-    flex: 1,
-    padding: 14,
-    borderRadius: 10,
-    backgroundColor: '#f3f4f6',
-    gap: 4,
+  screen: { flex: 1 },
+  container: { padding: 16, paddingBottom: 100, gap: 16 },
+  monthBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
   },
-  summaryLabel: { fontSize: 13, color: '#6b7280' },
-  summaryValue: { fontSize: 17, fontWeight: '600' },
-  income: { color: '#15803d' },
-  expense: { color: '#b91c1c' },
-  statusCard: { padding: 14, borderRadius: 10, backgroundColor: '#f3f4f6', gap: 4 },
-  statusTitle: { fontSize: 15, fontWeight: '700', color: '#1f2937' },
-  statusNet: { fontSize: 24, fontWeight: '700' },
-  statusPositive: { color: '#15803d', fontWeight: '600' },
-  statusNegative: { color: '#b91c1c', fontWeight: '600' },
-  statusDetail: { fontSize: 13, color: '#374151' },
-  debtCard: { padding: 14, borderRadius: 10, backgroundColor: '#eff6ff', gap: 4 },
-  debtTitle: { fontSize: 15, fontWeight: '700', color: '#1d4ed8' },
-  account: {
+  monthBadgeText: { fontSize: 13, fontWeight: '700' },
+  statusTitle: { fontSize: 15, fontWeight: '600' },
+  statusLabel: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  detailRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    paddingVertical: 4,
   },
-  accountName: { fontSize: 15, fontWeight: '600' },
-  accountType: { fontSize: 12, color: '#6b7280' },
-  balance: { fontSize: 15, fontWeight: '600' },
-  cardDetails: { width: '100%', gap: 2, paddingTop: 4 },
-  empty: { color: '#6b7280', fontStyle: 'italic' },
+  detailLabel: { fontSize: 14, fontWeight: '500' },
+  incomeExpenseRow: { flexDirection: 'row', gap: 12 },
+  incomeExpenseBox: {
+    flex: 1,
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+  incomeExpenseIcon: { padding: 2 },
+  incomeExpenseLabel: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase' },
+  debtCard: { padding: 0 },
+  accountRowContainer: { gap: 0 },
   gear: { padding: 8 },
   pressed: { opacity: 0.6 },
+  empty: { fontSize: 14, fontStyle: 'italic', textAlign: 'center', paddingVertical: 8 },
 });
