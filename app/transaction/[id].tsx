@@ -15,6 +15,7 @@ import TransactionForm, {
   type TransactionFormInitial,
 } from '@/src/features/transactions/TransactionForm';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 type LoadState =
   | { status: 'loading' }
@@ -27,6 +28,7 @@ function toDate(value: Date | string): Date {
 }
 
 export default function IslemDuzenlemeEkrani() {
+  const { theme } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const db = useDatabase();
@@ -49,17 +51,17 @@ export default function IslemDuzenlemeEkrani() {
 
   if (state.status === 'loading') {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
         <ActivityIndicator />
-        <Text style={styles.message}>İşlem yükleniyor…</Text>
+        <Text style={[styles.message, { color: theme.colors.textMuted }]}>İşlem yükleniyor…</Text>
       </View>
     );
   }
 
   if (state.status === 'error') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>{state.message}</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.text }]}>{state.message}</Text>
       </View>
     );
   }
@@ -67,8 +69,8 @@ export default function IslemDuzenlemeEkrani() {
   const loaded = state.data;
   if (!loaded) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>İşlem bulunamadı.</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.text }]}>İşlem bulunamadı.</Text>
       </View>
     );
   }
@@ -114,6 +116,6 @@ export default function IslemDuzenlemeEkrani() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  message: { fontSize: 15, textAlign: 'center', color: '#4b5563' },
+  message: { fontSize: 15, textAlign: 'center' },
   deleteArea: { marginTop: 20 },
 });
