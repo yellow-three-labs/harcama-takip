@@ -121,6 +121,18 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
     if (event.type === 'set' && selected) setDate(selected);
   }
 
+  function selectAffect(next: 'keep' | 'affect') {
+    setAffect(next);
+    // Yansıtma moduna geçerken formu kayıtlı borçla hizala; moddan çıkınca da
+    // kayıtlı değerlerle başlanır.
+    if (next === 'affect') {
+      setSide(registeredSide);
+      setAmount(
+        registeredAmountMinor > 0 ? formatTRYInput(registeredAmountMinor) : '',
+      );
+    }
+  }
+
   function openDatePicker() {
     DateTimePickerAndroid.open({ value: date, mode: 'date', onChange: handleDateChange });
   }
@@ -135,13 +147,13 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
       <View style={styles.row}>
         <AppButton
           title="Bana borçlu"
-          selected={side === 'owed_to_me'}
+          selected={(togglesAccount ? registeredSide : side) === 'owed_to_me'}
           disabled={togglesAccount}
           onPress={() => setSide('owed_to_me')}
         />
         <AppButton
           title="Ben borçluyum"
-          selected={side === 'i_owe'}
+          selected={(togglesAccount ? registeredSide : side) === 'i_owe'}
           disabled={togglesAccount}
           onPress={() => setSide('i_owe')}
         />
@@ -172,13 +184,13 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
             <AppButton
               title={effectLabels.keep}
               selected={!togglesAccount}
-              onPress={() => setAffect('keep')}
+              onPress={() => selectAffect('keep')}
             />
             <AppButton
               title={effectLabels.affect}
               selected={togglesAccount}
               disabled={noAccounts}
-              onPress={() => setAffect('affect')}
+              onPress={() => selectAffect('affect')}
             />
           </View>
 
