@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { TextField } from '@/src/components/TextField';
 import { accountInputSchema, type AccountInput } from '@/src/db/repositories/accounts';
 import { formatTRYInput, parseTRY } from '@/src/domain/money';
 import { toUserMessage } from '@/src/lib/errors';
@@ -76,7 +77,7 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
 
   return (
     <View style={styles.container}>
-      <TextInput style={styles.input} placeholder="Hesap adı" value={name} onChangeText={setName} />
+      <TextField placeholder="Hesap adı" value={name} onChangeText={setName} />
       <View style={styles.row}>
         {(lockedType ? [type] : ACCOUNT_FORM_TYPES).map((option) => (
           <AppButton
@@ -88,35 +89,29 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
           />
         ))}
       </View>
-      <TextInput
-        style={styles.input}
+      <TextField
         placeholder="Açılış bakiyesi (ör. 1.250,75)"
         value={opening}
         onChangeText={setOpening}
-        keyboardType="decimal-pad"
+        rightIcon={<Text style={{ fontSize: 20 }}>₺</Text>}
       />
       {type === 'credit_card' ? (
         <>
-          <TextInput
-            style={styles.input}
+          <TextField
             placeholder="Kesim günü (1-31)"
             value={statementDay}
             onChangeText={setStatementDay}
-            keyboardType="number-pad"
           />
-          <TextInput
-            style={styles.input}
+          <TextField
             placeholder="Son ödeme günü (1-31)"
             value={dueDay}
             onChangeText={setDueDay}
-            keyboardType="number-pad"
           />
-          <TextInput
-            style={styles.input}
+          <TextField
             placeholder="Limit (TL)"
             value={limit}
             onChangeText={setLimit}
-            keyboardType="decimal-pad"
+            rightIcon={<Text style={{ fontSize: 20 }}>₺</Text>}
           />
         </>
       ) : null}
@@ -131,6 +126,5 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
 
 const styles = StyleSheet.create({
   container: { gap: 8 },
-  input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
   row: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
 });
