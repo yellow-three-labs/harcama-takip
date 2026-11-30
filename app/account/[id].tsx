@@ -8,6 +8,7 @@ import { accounts, type Account } from '@/src/db/schema';
 import AccountForm, { type AccountFormInitial } from '@/src/features/accounts/AccountForm';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 type LoadState =
   | { status: 'loading' }
@@ -15,6 +16,7 @@ type LoadState =
   | { status: 'error'; message: string };
 
 export default function HesapDuzenleEkrani() {
+  const { theme } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useDatabase();
   const router = useRouter();
@@ -40,17 +42,17 @@ export default function HesapDuzenleEkrani() {
 
   if (state.status === 'loading') {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
         <ActivityIndicator />
-        <Text style={styles.message}>Hesap yükleniyor…</Text>
+        <Text style={[styles.message, { color: theme.colors.textMuted }]}>Hesap yükleniyor…</Text>
       </View>
     );
   }
 
   if (state.status === 'error') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>{state.message}</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.text }]}>{state.message}</Text>
       </View>
     );
   }
@@ -58,8 +60,8 @@ export default function HesapDuzenleEkrani() {
   const account = state.data;
   if (!account || account.type === 'person') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>Hesap bulunamadı.</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.text }]}>Hesap bulunamadı.</Text>
       </View>
     );
   }
@@ -74,7 +76,7 @@ export default function HesapDuzenleEkrani() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
       <AccountForm
         initial={initial}
         lockedType
@@ -89,7 +91,7 @@ export default function HesapDuzenleEkrani() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8, backgroundColor: '#ffffff' },
+  container: { padding: 16, gap: 8 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  message: { fontSize: 15, textAlign: 'center', color: '#4b5563' },
+  message: { fontSize: 15, textAlign: 'center' },
 });
