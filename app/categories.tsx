@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
@@ -50,6 +50,7 @@ export default function KategorilerEkrani() {
   const [editName, setEditName] = useState('');
   const [editIcon, setEditIcon] = useState('');
   const [busy, setBusy] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const { data: allCategories } = useLiveQuery(
     db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
@@ -94,6 +95,8 @@ export default function KategorilerEkrani() {
     setEditingId(category.id);
     setEditName(category.name);
     setEditIcon(category.icon ?? '');
+    // Düzenleme kartı listenin altında; klavye açılınca görünür olsun.
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 0);
   }
 
   async function handleUpdate(id: string) {
@@ -195,6 +198,7 @@ export default function KategorilerEkrani() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
