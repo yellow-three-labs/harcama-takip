@@ -259,7 +259,9 @@ export default function AyarlarEkrani() {
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}>
       {busy ? <ActivityIndicator color={theme.colors.primary} /> : null}
       <Text style={[styles.heading, { color: theme.colors.text }]}>Görünüm</Text>
       <SegmentedControl

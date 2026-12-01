@@ -34,7 +34,9 @@ export default function DahaFazlaEkrani() {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.colors.background }}
+        contentContainerStyle={styles.container}>
         <Card>
           <ListRow
             left={<Ionicons name="people-outline" size={24} color={theme.colors.primary} />}

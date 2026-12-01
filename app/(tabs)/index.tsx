@@ -84,7 +84,9 @@ export default function OzetEkrani() {
   if (activeAccounts.length === 0) {
     return (
       <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-        <ScrollView contentContainerStyle={styles.container}>
+        <ScrollView
+          style={{ flex: 1, backgroundColor: theme.colors.background }}
+          contentContainerStyle={styles.container}>
           <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
             <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>
           </View>
@@ -100,7 +102,9 @@ export default function OzetEkrani() {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.colors.background }}
+        contentContainerStyle={styles.container}>
         {/* Ay etiketi */}
         <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
           <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>

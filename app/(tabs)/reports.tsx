@@ -154,7 +154,9 @@ export default function RaporlarEkrani() {
   }));
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}>
       <MonthPicker month={month} onChange={setMonth} />
 
       <Text style={[styles.heading, { color: theme.colors.text }]}>Gider kategorileri</Text>
