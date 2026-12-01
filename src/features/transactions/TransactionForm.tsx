@@ -281,7 +281,10 @@ export default function TransactionForm({
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+      keyboardShouldPersistTaps="handled">
       {hasNoAccounts ? (
         <Card style={styles.warningBox}>
           <Text style={[styles.warningText, { color: theme.colors.warning }]}>İşlem eklemek için önce bir hesap gerekiyor.</Text>
@@ -532,7 +535,7 @@ export default function TransactionForm({
       ) : null}
 
       {saving ? (
-        <ActivityIndicator />
+        <ActivityIndicator color={theme.colors.primary} />
       ) : (
         <AppButton
           title={saveLabel}

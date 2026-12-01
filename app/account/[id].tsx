@@ -43,7 +43,7 @@ export default function HesapDuzenleEkrani() {
   if (state.status === 'loading') {
     return (
       <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
-        <ActivityIndicator />
+        <ActivityIndicator color={theme.colors.primary} />
         <Text style={[styles.message, { color: theme.colors.textMuted }]}>Hesap yükleniyor…</Text>
       </View>
     );
@@ -76,7 +76,10 @@ export default function HesapDuzenleEkrani() {
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+      keyboardShouldPersistTaps="handled">
       <AccountForm
         initial={initial}
         lockedType

@@ -6,6 +6,7 @@ import { TextField } from '@/src/components/TextField';
 import { accountInputSchema, type AccountInput } from '@/src/db/repositories/accounts';
 import { formatTRYInput, parseTRY } from '@/src/domain/money';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 const TYPE_LABELS = {
   cash: 'Nakit',
@@ -35,6 +36,7 @@ type Props = {
 };
 
 export default function AccountForm({ initial, lockedType = false, submitLabel, onSubmit }: Props) {
+  const { theme } = useTheme();
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState<AccountType>(initial?.type ?? 'bank');
   const [opening, setOpening] = useState(
@@ -93,7 +95,7 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
         placeholder="Açılış bakiyesi (ör. 1.250,75)"
         value={opening}
         onChangeText={setOpening}
-        rightIcon={<Text style={{ fontSize: 20 }}>₺</Text>}
+        rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
       />
       {type === 'credit_card' ? (
         <>
@@ -111,12 +113,12 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
             placeholder="Limit (TL)"
             value={limit}
             onChangeText={setLimit}
-            rightIcon={<Text style={{ fontSize: 20 }}>₺</Text>}
+            rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
           />
         </>
       ) : null}
       {saving ? (
-        <ActivityIndicator />
+        <ActivityIndicator color={theme.colors.primary} />
       ) : (
         <AppButton title={submitLabel} primary onPress={() => void handleSubmit()} />
       )}

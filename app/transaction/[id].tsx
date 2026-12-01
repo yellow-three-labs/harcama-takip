@@ -52,7 +52,7 @@ export default function IslemDuzenlemeEkrani() {
   if (state.status === 'loading') {
     return (
       <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
-        <ActivityIndicator />
+        <ActivityIndicator color={theme.colors.primary} />
         <Text style={[styles.message, { color: theme.colors.textMuted }]}>İşlem yükleniyor…</Text>
       </View>
     );
