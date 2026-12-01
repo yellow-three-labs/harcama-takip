@@ -172,49 +172,51 @@ export default function IslemlerEkrani() {
                 );
                 const isLast = index === group.items.length - 1;
 
-                return (
-                  <View key={transaction.id} style={styles.transaction}>
-                    <ListRow
-                      title={category}
-                      subtitle={
-                        <>
-                          <Text style={[styles.meta, { color: theme.colors.textMuted }]}>
-                            {isTransfer ? 'Transfer' : source}
-                            {installment
-                              ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
-                                  installment.hasInterest ? ' (+vade farkı)' : ''
-                                }`
-                              : plan
-                              ? ` · ${plan.count} taksit`
-                              : ''}
-                            {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
-                          </Text>
-                          {transaction.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{transaction.note}</Text> : null}
-                        </>
-                      }
-                      value={
-                        <MoneyText
-                          amountMinor={isTransfer ? 0 : transaction.amountMinor}
-                          tone={isTransfer ? 'neutral' : transaction.type === 'income' ? 'income' : 'expense'}
-                          size="md"
-                        />
-                      }
-                      onPress={() =>
-                        router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
-                      }
-                      onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
-                      last={isLast}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="İşlemi sil"
-                      hitSlop={8}
-                      onPress={() => confirmDeleteTransaction(db, transaction.id)}
-                      style={styles.deleteButton}>
-                      <Ionicons name="trash-outline" size={18} color={theme.colors.textMuted} />
-                    </Pressable>
-                  </View>
-                );
+              return (
+                <ListRow
+                  key={transaction.id}
+                  title={category}
+                  subtitle={
+                    <>
+                      <Text style={[styles.meta, { color: theme.colors.textMuted }]}>
+                        {isTransfer ? 'Transfer' : source}
+                        {installment
+                          ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
+                              installment.hasInterest ? ' (+vade farkı)' : ''
+                            }`
+                          : plan
+                          ? ` · ${plan.count} taksit`
+                          : ''}
+                        {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
+                      </Text>
+                      {transaction.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{transaction.note}</Text> : null}
+                    </>
+                  }
+                  value={
+                    <>
+                      <MoneyText
+                        amountMinor={isTransfer ? 0 : transaction.amountMinor}
+                        tone={isTransfer ? 'neutral' : transaction.type === 'income' ? 'income' : 'expense'}
+                        prefix={isTransfer ? undefined : transaction.type === 'income' ? '+' : '−'}
+                        size="md"
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="İşlemi sil"
+                        hitSlop={8}
+                        onPress={() => confirmDeleteTransaction(db, transaction.id)}
+                        style={styles.deleteButton}>
+                        <Ionicons name="trash-outline" size={18} color={theme.colors.textMuted} />
+                      </Pressable>
+                    </>
+                  }
+                  onPress={() =>
+                    router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
+                  }
+                  onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
+                  last={isLast}
+                />
+              );
               })}
             </Card>
           </View>
@@ -234,13 +236,7 @@ const styles = StyleSheet.create({
   filters: { padding: 16, paddingBottom: 8, gap: 8, borderBottomWidth: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   list: { padding: 16, paddingBottom: 100, gap: 12 },
-  transaction: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  deleteButton: { padding: 6 },
+  deleteButton: { padding: 4 },
   hint: { fontSize: 12, textAlign: 'center', marginTop: 12 },
   meta: { fontSize: 12 },
   note: { fontSize: 12 },

@@ -12,9 +12,11 @@ export interface MoneyTextProps {
   tone?: MoneyTone;
   size?: MoneySize;
   style?: TextStyle;
+  /** Tutarın önüne eklenecek işaret/önek (ör. "+", "−"). */
+  prefix?: string;
 }
 
-export function MoneyText({ amountMinor, tone = 'auto', size = 'md', style }: MoneyTextProps) {
+export function MoneyText({ amountMinor, tone = 'auto', size = 'md', style, prefix }: MoneyTextProps) {
   const { theme } = useTheme();
 
   const styles = useMemo(
@@ -64,5 +66,5 @@ export function MoneyText({ amountMinor, tone = 'auto', size = 'md', style }: Mo
 
   const { text: textStyle, formatted } = styles;
 
-  return <Text style={[textStyle as any, style]}>{formatted}</Text>;
+  return <Text style={[textStyle as any, style]}>{prefix ?? ''}{formatted}</Text>;
 }
