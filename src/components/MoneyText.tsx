@@ -41,7 +41,7 @@ export function MoneyText({ amountMinor, tone = 'auto', size = 'md', style, pref
       };
 
       const fontSize = fontSizes[size];
-      const fontWeight = size === 'display' ? '700' : size === 'lg' ? '600' : '400';
+      const fontWeight = size === 'display' ? '700' : '600';
 
       let textColor = theme.colors.text as string;
 
