@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { isNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Alert,
@@ -10,15 +9,19 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
-import { listCategories, createCategory, updateCategory, softDeleteCategory } from '@/src/db/repositories/categories';
+import { Card } from '@/src/components/Card';
+import { ListRow } from '@/src/components/ListRow';
+import { SegmentedControl } from '@/src/components/SegmentedControl';
+import { TextField } from '@/src/components/TextField';
+import { createCategory, updateCategory, softDeleteCategory } from '@/src/db/repositories/categories';
 import { categories as categoriesTable } from '@/src/db/schema';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 type Category = {
   id: string;
@@ -37,8 +40,8 @@ const KIND_LABELS: Record<Kind, string> = {
 };
 
 export default function KategorilerEkrani() {
+  const { theme } = useTheme();
   const db = useDatabase();
-  const router = useRouter();
   const [kind, setKind] = useState<Kind>('expense');
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryIcon, setNewCategoryIcon] = useState('');
@@ -158,7 +161,6 @@ export default function KategorilerEkrani() {
   }
 
   function showActions(category: Category) {
-    const children = getChildren(category.id);
     const isParent = category.parentId == null;
 
     const options: Array<{ text: string; onPress?: () => void; style?: 'default' | 'destructive' | 'cancel' }> = [
@@ -174,185 +176,188 @@ export default function KategorilerEkrani() {
     Alert.alert(category.name, undefined, options);
   }
 
-  return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      {/* Gider/Gelir seçici */}
-      <View style={styles.kindSelector}>
-        {(['expense', 'income'] as Kind[]).map((k) => (
-          <AppButton
-            key={k}
-            title={KIND_LABELS[k]}
-            selected={kind === k}
-            onPress={() => {
-              setKind(k);
-              setEditingId(null);
-            }}
-          />
-        ))}
-      </View>
+  const editing = categories.find((category) => category.id === editingId) ?? null;
 
-      {/* Yeni kategori formu */}
-      <View style={styles.formSection}>
-        <Text style={styles.sectionTitle}>Kategori ekle</Text>
-        <TextInput
-          style={styles.input}
+  function openParentPicker() {
+    Alert.alert(
+      'Ana kategori seç',
+      '',
+      [
+        { text: 'Yok', onPress: () => setNewCategoryParentId(null) },
+        ...parentCategories.map((c) => ({
+          text: c.name,
+          onPress: () => setNewCategoryParentId(c.id),
+        })),
+        { text: 'Vazgeç', style: 'cancel' },
+      ],
+    );
+  }
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+      keyboardShouldPersistTaps="handled">
+      <SegmentedControl
+        options={[KIND_LABELS.expense, KIND_LABELS.income]}
+        value={KIND_LABELS[kind]}
+        onChange={(value) => {
+          setKind(value === KIND_LABELS.income ? 'income' : 'expense');
+          setEditingId(null);
+        }}
+      />
+
+      <Card>
+        <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Kategori ekle</Text>
+        <TextField
+          label="Ad"
           placeholder="Kategori adı"
           value={newCategoryName}
           onChangeText={setNewCategoryName}
           maxLength={40}
           autoCapitalize="words"
         />
-        <TextInput
-          style={styles.input}
-          placeholder="İkon (emoji) - isteğe bağlı"
+        <TextField
+          label="İkon (isteğe bağlı)"
+          placeholder="Emoji, örn. 🍽️"
           value={newCategoryIcon}
           onChangeText={setNewCategoryIcon}
           maxLength={8}
         />
-        {parentCategories.length > 0 && (
-          <View style={styles.inputRow}>
-            <Text style={styles.inputLabel}>Ana kategori (isteğe bağlı)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Yok"
-              value={newCategoryParentId ? parentCategories.find(c => c.id === newCategoryParentId)?.name ?? '' : ''}
-              editable={false}
-              onFocus={() => {
-                // Picker yerine Alert ile seçim
-                Alert.alert(
-                  'Ana kategori seç',
-                  '',
-                  [
-                    { text: 'Yok', onPress: () => setNewCategoryParentId(null) },
-                    ...parentCategories.map((c) => ({
-                      text: c.name,
-                      onPress: () => setNewCategoryParentId(c.id),
-                    })),
-                    { text: 'Vazgeç', style: 'cancel' },
-                  ],
-                );
-              }}
-            />
-          </View>
-        )}
-        <AppButton title={busy ? 'Ekleniyor...' : 'Kategori ekle'} primary disabled={busy || !newCategoryName.trim()} onPress={handleCreate} />
-      </View>
+        {parentCategories.length > 0 ? (
+          <>
+            <Text style={[styles.label, { color: theme.colors.textMuted }]}>
+              Ana kategori (isteğe bağlı)
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ana kategori seç"
+              onPress={openParentPicker}
+              style={[
+                styles.selectField,
+                { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt },
+              ]}>
+              <Text
+                style={[
+                  styles.selectText,
+                  { color: newCategoryParentId ? theme.colors.text : theme.colors.textMuted },
+                ]}>
+                {newCategoryParentId
+                  ? parentCategories.find((c) => c.id === newCategoryParentId)?.name ?? 'Yok'
+                  : 'Yok'}
+              </Text>
+              <Ionicons name="chevron-down-outline" size={18} color={theme.colors.textMuted} />
+            </Pressable>
+          </>
+        ) : null}
+        <AppButton
+          title={busy ? 'Ekleniyor...' : 'Kategori ekle'}
+          primary
+          disabled={busy || !newCategoryName.trim()}
+          onPress={handleCreate}
+        />
+      </Card>
 
-      {/* Kategori listesi */}
       {categories.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>{KIND_LABELS[kind]} kategorisi yok</Text>
-          <Text style={styles.emptyHint}>Yukarıdan ekleyin</Text>
+          <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>
+            {KIND_LABELS[kind]} kategorisi yok
+          </Text>
+          <Text style={[styles.emptyHint, { color: theme.colors.textMuted }]}>Yukarıdan ekleyin</Text>
         </View>
       ) : (
-        <View style={styles.list}>
-          {parentCategories.map((parent) => {
+        <Card>
+          {parentCategories.map((parent, parentIndex) => {
             const children = getChildren(parent.id);
+            const isLastParent = parentIndex === parentCategories.length - 1;
             return (
-              <View key={parent.id} style={styles.categoryGroup}>
-                <Pressable
-                  style={styles.categoryRow}
-                  onLongPress={() => showActions(parent)}
+              <View key={parent.id}>
+                <ListRow
+                  left={<Text style={styles.categoryIcon}>{parent.icon ?? '📦'}</Text>}
+                  title={parent.name}
+                  value={
+                    <Ionicons
+                      name="ellipsis-horizontal"
+                      size={20}
+                      color={theme.colors.textMuted}
+                    />
+                  }
                   onPress={() => showActions(parent)}
-                  accessibilityLabel={`${parent.icon ?? ''} ${parent.name}`.trim()}>
-                  <Text style={styles.categoryIcon}>{parent.icon ?? '📦'}</Text>
-                  <Text style={styles.categoryName} numberOfLines={1}>{parent.name}</Text>
-                  <Ionicons name="ellipsis-horizontal" size={22} color="#6b7280" />
-                </Pressable>
-                {editingId === parent.id && (
-                  <View style={styles.editForm}>
-                    <TextInput
-                      style={styles.input}
-                      value={editName}
-                      onChangeText={setEditName}
-                      maxLength={40}
-                      autoFocus
-                      autoCapitalize="words"
+                  onLongPress={() => showActions(parent)}
+                  last={isLastParent && children.length === 0}
+                />
+                {children.map((child, childIndex) => (
+                  <View key={child.id} style={styles.childIndent}>
+                    <ListRow
+                      left={<Text style={styles.categoryIcon}>{child.icon ?? '📦'}</Text>}
+                      title={child.name}
+                      value={
+                        <Ionicons
+                          name="ellipsis-horizontal"
+                          size={18}
+                          color={theme.colors.textMuted}
+                        />
+                      }
+                      onPress={() => showActions(child)}
+                      onLongPress={() => showActions(child)}
+                      last={isLastParent && childIndex === children.length - 1}
                     />
-                    <TextInput
-                      style={styles.input}
-                      placeholder="İkon (emoji)"
-                      value={editIcon}
-                      onChangeText={setEditIcon}
-                      maxLength={8}
-                    />
-                    <View style={styles.editActions}>
-                      <AppButton title="Vazgeç" onPress={() => setEditingId(null)} />
-                      <AppButton title="Kaydet" primary onPress={() => handleUpdate(parent.id)} />
-                    </View>
                   </View>
-                )}
-                {children.length > 0 && (
-                  <View style={styles.childrenContainer}>
-                    {children.map((child) => (
-                      <Pressable
-                        key={child.id}
-                        style={styles.childRow}
-                        onLongPress={() => showActions(child)}
-                        onPress={() => showActions(child)}
-                        accessibilityLabel={`${child.icon ?? ''} ${child.name}`.trim()}>
-                        <Text style={styles.childIndent}>&nbsp;&nbsp;└</Text>
-                        <Text style={styles.categoryIcon}>{child.icon ?? '📦'}</Text>
-                        <Text style={styles.categoryName} numberOfLines={1}>{child.name}</Text>
-                        <Ionicons name="ellipsis-horizontal" size={20} color="#9ca3af" />
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
+                ))}
               </View>
             );
           })}
-        </View>
+        </Card>
       )}
+
+      {editing ? (
+        <Card>
+          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
+            Düzenle: {editing.name}
+          </Text>
+          <TextField
+            label="Ad"
+            value={editName}
+            onChangeText={setEditName}
+            maxLength={40}
+            autoFocus
+            autoCapitalize="words"
+          />
+          <TextField
+            label="İkon"
+            placeholder="Emoji"
+            value={editIcon}
+            onChangeText={setEditIcon}
+          />
+          <View style={styles.editActions}>
+            <AppButton title="Vazgeç" onPress={() => setEditingId(null)} />
+            <AppButton title="Kaydet" primary onPress={() => void handleUpdate(editing.id)} />
+          </View>
+        </Card>
+      ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 100, gap: 16, backgroundColor: '#ffffff' },
-  kindSelector: { flexDirection: 'row', gap: 8 },
-  formSection: { padding: 16, borderRadius: 12, backgroundColor: '#f9fafb', gap: 10 },
-  sectionTitle: { fontSize: 18, fontWeight: '700' },
-  inputRow: { gap: 6 },
-  inputLabel: { fontSize: 14, fontWeight: '600', color: '#374151' },
-  input: {
+  container: { padding: 16, paddingBottom: 100, gap: 16 },
+  sectionTitle: { fontSize: 17, fontWeight: '700' },
+  label: { fontSize: 13, marginBottom: -4 },
+  selectField: {
+    minHeight: 52,
+    paddingHorizontal: 16,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 15,
-    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
   },
-  editForm: { marginTop: 8, padding: 12, borderRadius: 8, backgroundColor: '#fef3c7', gap: 8 },
+  selectText: { fontSize: 15 },
   editActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  list: { gap: 12 },
-  categoryGroup: { gap: 4 },
-  categoryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    gap: 10,
-  },
-  childRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    paddingLeft: 28,
-    borderRadius: 10,
-    backgroundColor: '#f9fafb',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    gap: 10,
-  },
-  childIndent: { fontSize: 15, color: '#9ca3af' },
   categoryIcon: { fontSize: 22 },
-  categoryName: { flex: 1, fontSize: 16, fontWeight: '600', color: '#1f2937' },
-  childrenContainer: { marginTop: 4 },
+  childIndent: { paddingLeft: 20 },
   emptyState: { alignItems: 'center', paddingVertical: 40, gap: 6 },
-  emptyText: { fontSize: 16, fontWeight: '600', color: '#6b7280' },
-  emptyHint: { fontSize: 14, color: '#9ca3af' },
+  emptyText: { fontSize: 16, fontWeight: '600' },
+  emptyHint: { fontSize: 14 },
 });

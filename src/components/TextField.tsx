@@ -12,6 +12,10 @@ export interface TextFieldProps {
   secureTextEntry?: boolean;
   keyboardType?: 'default' | 'number-pad' | 'decimal-pad' | 'numeric' | 'email-address' | 'phone-pad' | 'visible-password';
   rightIcon?: React.ReactNode;
+  maxLength?: number;
+  autoFocus?: boolean;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoCorrect?: boolean;
 }
 
 export function TextField({
@@ -24,6 +28,10 @@ export function TextField({
   secureTextEntry = false,
   keyboardType,
   rightIcon,
+  maxLength,
+  autoFocus = false,
+  autoCapitalize,
+  autoCorrect,
 }: TextFieldProps) {
   const { theme } = useTheme();
 
@@ -67,6 +75,10 @@ export function TextField({
         keyboardType={keyboardType}
         placeholder={placeholder}
         placeholderTextColor={theme.colors.textMuted as string}
+        maxLength={maxLength}
+        autoFocus={autoFocus}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
       />
       {rightIcon && <View style={[styles.rightIconContainer as any]}>{rightIcon}</View>}
     </View>
