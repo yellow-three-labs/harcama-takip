@@ -45,8 +45,10 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress, la
         color: theme.colors.textMuted as string,
       },
       rightValue: {
-        color: theme.colors.text as string,
-        fontSize: 15,
+        marginLeft: 8,
+        flexDirection: 'row' as const,
+        alignItems: 'center' as const,
+        gap: 8,
       },
     }),
     [theme, last]
@@ -62,9 +64,7 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress, la
         </View>
       </View>
       {value ? (
-        <View style={{ marginLeft: 8 }}>
-          <Text style={[styles.rightValue as any]}>{value}</Text>
-        </View>
+        <View style={[styles.rightValue as any]}>{value}</View>
       ) : (
         <Ionicons name="chevron-forward-outline" size={20} color={theme.colors.textMuted} />
       )}
