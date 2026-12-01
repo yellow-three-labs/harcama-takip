@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { forwardRef, useMemo } from 'react';
 import { View, Text, TextInput } from 'react-native';
 import { useTheme } from '@/src/theme';
+
+type TextFieldRef = React.ComponentRef<typeof TextInput>;
 
 export interface TextFieldProps {
   label?: string;
@@ -18,7 +20,7 @@ export interface TextFieldProps {
   autoCorrect?: boolean;
 }
 
-export function TextField({
+export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextField({
   label,
   placeholder,
   value,
@@ -32,7 +34,7 @@ export function TextField({
   autoFocus = false,
   autoCapitalize,
   autoCorrect,
-}: TextFieldProps) {
+}, ref) {
   const { theme } = useTheme();
 
   const styles = useMemo(
@@ -74,6 +76,7 @@ export function TextField({
       {label && <Text style={[styles.label as any]}>{label}</Text>}
       <View style={[styles.box as any]}>
         <TextInput
+          ref={ref}
           style={[styles.input as any]}
           value={value}
           onChangeText={onChangeText}
@@ -92,4 +95,4 @@ export function TextField({
       </View>
     </View>
   );
-}
+});

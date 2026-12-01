@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -51,6 +52,7 @@ export default function KategorilerEkrani() {
   const [editIcon, setEditIcon] = useState('');
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const nameFieldRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const { data: allCategories } = useLiveQuery(
     db.select().from(categoriesTable).where(isNull(categoriesTable.deletedAt)),
@@ -146,21 +148,16 @@ export default function KategorilerEkrani() {
     );
   }
 
-  async function handleAddSubcategory(parent: Category) {
-    const name = prompt(`"${parent.name}" için alt kategori adı:`);
-    if (!name?.trim()) return;
-    setBusy(true);
-    try {
-      await createCategory(db, {
-        name: name.trim(),
-        kind,
-        parentId: parent.id,
-      });
-    } catch (cause) {
-      Alert.alert('Alt kategori eklenemedi', toUserMessage(cause));
-    } finally {
-      setBusy(false);
-    }
+  function handleAddSubcategory(parent: Category) {
+    // RN'de prompt yok; mevcut ekleme formunu alt kategori modunda aç.
+    setNewCategoryParentId(parent.id);
+    setNewCategoryName('');
+    setNewCategoryIcon('');
+    setEditingId(null);
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      nameFieldRef.current?.focus();
+    }, 100);
   }
 
   function showActions(category: Category) {
@@ -214,6 +211,7 @@ export default function KategorilerEkrani() {
       <Card>
         <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Kategori ekle</Text>
         <TextField
+          ref={nameFieldRef}
           label="Ad"
           placeholder="Kategori adı"
           value={newCategoryName}
