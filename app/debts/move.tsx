@@ -12,11 +12,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { Card } from '@/src/components/Card';
+import { TextField } from '@/src/components/TextField';
 import { activeMoneyAccountsQuery } from '@/src/db/repositories/accounts';
 import { createTransaction } from '@/src/db/repositories/transactions';
 import { accounts as accountsTable, transactions as transactionsTable } from '@/src/db/schema';
@@ -31,8 +32,10 @@ import {
 import { formatTRY, parseTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 export default function BorcHareketiEkrani() {
+  const { theme } = useTheme();
   const { personId, kind } = useLocalSearchParams<{ personId: string; kind: string }>();
   const moveKind: DebtMoveKind = isDebtMoveKind(kind) ? kind : 'lend';
   const router = useRouter();
@@ -125,87 +128,88 @@ export default function BorcHareketiEkrani() {
   const canSave = !saving && person != null && effectiveAccountId != null && amountMinor != null && amountMinor > 0;
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.heading}>{debtMoveLabels[moveKind]}</Text>
-      {person ? (
-        <Text style={styles.balance}>
-          Güncel durum: {balance > 0 ? `${person.name} size ${formatTRY(balance)} borçlu` : balance < 0 ? `${person.name}'e ${formatTRY(-balance)} borçlusunuz` : 'Hesaplaşıldı'}
-        </Text>
-      ) : (
-        <Text style={styles.hint}>Kişi bulunamadı.</Text>
-      )}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+      keyboardShouldPersistTaps="handled">
+      <Card>
+        <Text style={[styles.heading, { color: theme.colors.text }]}>{debtMoveLabels[moveKind]}</Text>
+        {person ? (
+          <Text style={[styles.balance, { color: theme.colors.text }]}>
+            Güncel durum: {balance > 0 ? `${person.name} size ${formatTRY(balance)} borçlu` : balance < 0 ? `${person.name}'e ${formatTRY(-balance)} borçlusunuz` : 'Hesaplaşıldı'}
+          </Text>
+        ) : (
+          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>Kişi bulunamadı.</Text>
+        )}
 
-      <Text style={styles.heading}>Tutar</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Örn. 1.500,00"
-        value={amountText}
-        onChangeText={setAmountText}
-        keyboardType="decimal-pad"
-      />
+        <TextField
+          label="Tutar"
+          placeholder="Örn. 1.500,00"
+          value={amountText}
+          onChangeText={setAmountText}
+          keyboardType="decimal-pad"
+        />
 
-      <Text style={styles.heading}>Benim hesabım</Text>
-      <View style={styles.row}>
-        {accountList.map((account) => (
-          <AppButton
-            key={account.id}
-            title={account.name}
-            selected={effectiveAccountId === account.id}
-            onPress={() => setAccountId(account.id)}
-          />
-        ))}
-      </View>
-      {accountList.length === 0 ? (
-        <Text style={styles.hint}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
-      ) : null}
+        <Text style={[styles.heading, { color: theme.colors.text }]}>Benim hesabım</Text>
+        <View style={styles.row}>
+          {accountList.map((account) => (
+            <AppButton
+              key={account.id}
+              title={account.name}
+              selected={effectiveAccountId === account.id}
+              onPress={() => setAccountId(account.id)}
+            />
+          ))}
+        </View>
+        {accountList.length === 0 ? (
+          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
+        ) : null}
 
-      <Text style={styles.heading}>Tarih</Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Tarih seç"
-        onPress={openDatePicker}
-        style={styles.dateField}>
-        <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
-      </Pressable>
+        <Text style={[styles.heading, { color: theme.colors.text }]}>Tarih</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tarih seç"
+          onPress={openDatePicker}
+          style={[styles.dateField, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt }]}>
+          <Text style={[styles.dateText, { color: theme.colors.text }]}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+        </Pressable>
 
-      <Text style={styles.heading}>Not</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="İsteğe bağlı"
-        value={note}
-        onChangeText={setNote}
-      />
+        <TextField
+          label="Not"
+          placeholder="İsteğe bağlı"
+          value={note}
+          onChangeText={setNote}
+        />
 
-      {overpaymentMinor > 0 ? (
-        <Text style={styles.warning}>
-          Ödeme borçtan fazla; fark ters yönde borç olarak kalacak. ({formatTRY(overpaymentMinor)})
-        </Text>
-      ) : null}
+        {overpaymentMinor > 0 ? (
+          <Text style={[styles.warning, { color: theme.colors.danger }]}>
+            Ödeme borçtan fazla; fark ters yönde borç olarak kalacak. ({formatTRY(overpaymentMinor)})
+          </Text>
+        ) : null}
 
-      {saving ? (
-        <ActivityIndicator />
-      ) : (
-        <AppButton title="Kaydet" primary disabled={!canSave} onPress={handleSave} />
-      )}
+        {saving ? (
+          <ActivityIndicator color={theme.colors.primary} />
+        ) : (
+          <AppButton title="Kaydet" primary disabled={!canSave} onPress={handleSave} />
+        )}
+      </Card>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8, backgroundColor: '#ffffff' },
+  container: { padding: 16, gap: 8 },
   heading: { fontSize: 16, fontWeight: '700', marginTop: 10 },
-  balance: { fontSize: 14, color: '#374151' },
-  input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
+  balance: { fontSize: 14 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  hint: { fontSize: 12, color: '#6b7280' },
+  hint: { fontSize: 12 },
   dateField: {
     minHeight: 48,
     paddingHorizontal: 12,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#d1d5db',
     borderRadius: 8,
   },
-  dateText: { fontSize: 15, color: '#1f2937' },
-  warning: { fontSize: 13, color: '#b91c1c', fontWeight: '600' },
+  dateText: { fontSize: 15 },
+  warning: { fontSize: 13, fontWeight: '600' },
 });

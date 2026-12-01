@@ -12,11 +12,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { Card } from '@/src/components/Card';
+import { TextField } from '@/src/components/TextField';
 import {
   activeMoneyAccountsQuery,
   convertOpeningDebtToTransfer,
@@ -31,6 +32,7 @@ import {
 import { formatTRY, formatTRYInput, parseTRY } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 type LoadState =
   | { status: 'loading' }
@@ -42,6 +44,7 @@ function sideOf(openingBalanceMinor: number): DebtSide {
 }
 
 function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; person: Account }) {
+  const { theme } = useTheme();
   const router = useRouter();
   const [name, setName] = useState(person.name);
   const [note, setNote] = useState(person.note ?? '');
@@ -139,11 +142,10 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
 
   return (
     <View style={styles.form}>
-      <Text style={styles.label}>Ad</Text>
-      <TextInput style={styles.input} placeholder="Kişi adı" value={name} onChangeText={setName} />
+      <TextField label="Ad" placeholder="Kişi adı" value={name} onChangeText={setName} />
 
-      <Text style={styles.label}>Eski borç</Text>
-      <Text style={styles.hint}>Hesaplarınızı etkilemeyen başlangıç borcu.</Text>
+      <Text style={[styles.label, { color: theme.colors.textMuted }]}>Eski borç</Text>
+      <Text style={[styles.hint, { color: theme.colors.textMuted }]}>Hesaplarınızı etkilemeyen başlangıç borcu.</Text>
       <View style={styles.row}>
         <AppButton
           title="Bana borçlu"
@@ -158,26 +160,27 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
           onPress={() => setSide('i_owe')}
         />
       </View>
-      <TextInput
-        style={[styles.input, togglesAccount && styles.inputLocked]}
-        placeholder="Tutar (0 olabilir)"
+      <TextField
+        label="Eski borç tutarı"
+        placeholder="0 olabilir"
         value={togglesAccount ? formatTRYInput(registeredAmountMinor) : amount}
         onChangeText={setAmount}
-        editable={!togglesAccount}
+        disabled={togglesAccount}
         keyboardType="decimal-pad"
       />
+      <Text style={[styles.label, { color: theme.colors.textMuted }]}>Eski borç tarihi</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Eski borç tarihi seç"
         onPress={openDatePicker}
-        style={styles.dateField}>
-        <Text style={styles.dateText}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
+        style={[styles.dateField, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceAlt }]}>
+        <Text style={[styles.dateText, { color: theme.colors.text }]}>{format(date, 'd MMMM yyyy', { locale: tr })}</Text>
       </Pressable>
 
       {registeredOpeningMinor !== 0 ? (
         <>
-          <Text style={styles.label}>Hesabıma etkisi</Text>
-          <Text style={styles.hint}>
+          <Text style={[styles.label, { color: theme.colors.textMuted }]}>Hesabıma etkisi</Text>
+          <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
             Eski borç hesaplarınızı etkilemiyor. İsterseniz bir hesaba yansıtın.
           </Text>
           <View style={styles.row}>
@@ -196,7 +199,7 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
 
           {togglesAccount ? (
             <>
-              <Text style={styles.label}>Hangi hesap?</Text>
+              <Text style={[styles.label, { color: theme.colors.textMuted }]}>Hangi hesap?</Text>
               <View style={styles.row}>
                 {accountList.map((account) => (
                   <AppButton
@@ -208,24 +211,29 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
                 ))}
               </View>
               {noAccounts ? (
-                <Text style={styles.warning}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
+                <Text style={[styles.warning, { color: theme.colors.danger }]}>Önce Hesaplar sekmesinden bir hesap ekleyin.</Text>
               ) : null}
-              {previewText ? <Text style={styles.preview}>{previewText}</Text> : null}
+              {previewText ? (
+                <Text
+                  style={[
+                    styles.preview,
+                    registeredSide === 'owed_to_me'
+                      ? { color: theme.colors.expense, backgroundColor: theme.colors.expenseSoft }
+                      : { color: theme.colors.income, backgroundColor: theme.colors.incomeSoft },
+                  ]}
+                >
+                  {previewText}
+                </Text>
+              ) : null}
             </>
           ) : null}
         </>
       ) : null}
 
-      <Text style={styles.label}>Not</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="İsteğe bağlı"
-        value={note}
-        onChangeText={setNote}
-      />
+      <TextField label="Not" placeholder="İsteğe bağlı" value={note} onChangeText={setNote} />
 
       {saving ? (
-        <ActivityIndicator />
+        <ActivityIndicator color={theme.colors.primary} />
       ) : (
         <AppButton
           title="Kaydet"
@@ -239,6 +247,7 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
 }
 
 export default function KisiDuzenleEkrani() {
+  const { theme } = useTheme();
   const { personId } = useLocalSearchParams<{ personId: string }>();
   const db = useDatabase();
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -263,17 +272,17 @@ export default function KisiDuzenleEkrani() {
 
   if (state.status === 'loading') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-        <Text style={styles.message}>Kişi yükleniyor…</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <ActivityIndicator color={theme.colors.primary} />
+        <Text style={[styles.message, { color: theme.colors.textMuted }]}>Kişi yükleniyor…</Text>
       </View>
     );
   }
 
   if (state.status === 'error') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>{state.message}</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.text }]}>{state.message}</Text>
       </View>
     );
   }
@@ -281,38 +290,40 @@ export default function KisiDuzenleEkrani() {
   const person = state.data;
   if (!person || person.type !== 'person' || person.deletedAt) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>Kişi bulunamadı.</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.text }]}>Kişi bulunamadı.</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <KisiDuzenleForm db={db} person={person} />
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+      keyboardShouldPersistTaps="handled">
+      <Card>
+        <KisiDuzenleForm db={db} person={person} />
+      </Card>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, backgroundColor: '#ffffff' },
-  form: { gap: 8 },
+  container: { padding: 16 },
+  form: { gap: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  message: { fontSize: 15, textAlign: 'center', color: '#4b5563' },
-  label: { fontSize: 13, color: '#6b7280', marginTop: 4 },
-  hint: { fontSize: 12, color: '#6b7280' },
-  input: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 12, fontSize: 15 },
-  inputLocked: { backgroundColor: '#f3f4f6', color: '#6b7280' },
+  message: { fontSize: 15, textAlign: 'center' },
+  label: { fontSize: 13, marginTop: 4 },
+  hint: { fontSize: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   dateField: {
     minHeight: 48,
     paddingHorizontal: 12,
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#d1d5db',
     borderRadius: 8,
   },
-  dateText: { fontSize: 15, color: '#1f2937' },
-  warning: { fontSize: 13, color: '#b91c1c', fontWeight: '600' },
-  preview: { fontSize: 13, color: '#374151', backgroundColor: '#f3f4f6', borderRadius: 8, padding: 12 },
+  dateText: { fontSize: 15 },
+  warning: { fontSize: 13, fontWeight: '600' },
+  preview: { fontSize: 13, borderRadius: 8, padding: 12 },
 });

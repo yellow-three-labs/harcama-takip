@@ -16,6 +16,9 @@ import {
 } from 'react-native';
 
 import AppButton from '@/src/components/AppButton';
+import { Card } from '@/src/components/Card';
+import { ListRow } from '@/src/components/ListRow';
+import { MoneyText } from '@/src/components/MoneyText';
 import { archiveAccount } from '@/src/db/repositories/accounts';
 import { accounts as accountsTable, transactions as transactionsTable } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
@@ -29,6 +32,7 @@ import { confirmDeleteAccount } from '@/src/features/accounts/confirmDeleteAccou
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { transactionTitle } from '@/src/features/transactions/transactionTitle';
 import { toUserMessage } from '@/src/lib/errors';
+import { useTheme } from '@/src/theme';
 
 /** Tarih alanı Drizzle'da Date, yedekten gelen satırda ISO metin olabilir. */
 function toDate(value: Date | string): Date {
@@ -36,6 +40,7 @@ function toDate(value: Date | string): Date {
 }
 
 export default function KisiDetayEkrani() {
+  const { theme } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const db = useDatabase();
@@ -73,8 +78,8 @@ export default function KisiDetayEkrani() {
 
   if (!person) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.message}>Kişi bulunamadı veya Silinenlerʼde.</Text>
+      <View style={[styles.center, { backgroundColor: theme.colors.background }]}>
+        <Text style={[styles.message, { color: theme.colors.textMuted }]}>Kişi bulunamadı veya Silinenlerʼde.</Text>
       </View>
     );
   }
@@ -114,39 +119,41 @@ export default function KisiDetayEkrani() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.statusRow}>
-        <View style={styles.statusInfo}>
-          <Text style={styles.name}>{person.name}</Text>
-          <Text style={[styles.status, balance > 0 ? styles.income : balance < 0 ? styles.expense : styles.neutral]}>
-            {status}
-          </Text>
-          {person.note ? <Text style={styles.note}>{person.note}</Text> : null}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <Card>
+        <View style={styles.statusRow}>
+          <View style={styles.statusInfo}>
+            <Text style={[styles.name, { color: theme.colors.text }]}>{person.name}</Text>
+            <MoneyText amountMinor={balance} tone={balance > 0 ? 'income' : balance < 0 ? 'expense' : 'neutral'} size="lg" />
+            {person.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{person.note}</Text> : null}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kişi seçenekleri"
+            hitSlop={8}
+            onPress={openMenu}
+            style={styles.menuButton}>
+            <Ionicons name="ellipsis-vertical" size={20} color={theme.colors.textMuted} />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Kişi seçenekleri"
-          hitSlop={8}
-          onPress={openMenu}
-          style={styles.menuButton}>
-          <Ionicons name="ellipsis-vertical" size={20} color="#374151" />
-        </Pressable>
-      </View>
+      </Card>
 
       <Modal
         transparent
         visible={menuVisible}
         animationType="fade"
         onRequestClose={() => setMenuVisible(false)}>
-        <View style={styles.modalRoot}>
+        <View style={[styles.modalRoot, { backgroundColor: theme.colors.overlay }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Kişi seçeneklerini kapat"
             style={StyleSheet.absoluteFill}
             onPress={() => setMenuVisible(false)}
           />
-          <View style={styles.menuSheet}>
-            <Text style={styles.menuTitle}>Kişi seçenekleri</Text>
+          <View style={[styles.menuSheet, { backgroundColor: theme.colors.surface }]}>
+            <Text style={[styles.menuTitle, { color: theme.colors.text }]}>Kişi seçenekleri</Text>
             <AppButton title="Düzenle" onPress={handleEdit} />
             <AppButton title="Arşivle" onPress={handleArchive} />
             <AppButton title="Sil" danger onPress={handleDelete} />
@@ -155,73 +162,72 @@ export default function KisiDetayEkrani() {
         </View>
       </Modal>
 
-      <Text style={styles.section}>Hareket ekle</Text>
+      <Text style={[styles.section, { color: theme.colors.text }]}>Hareket ekle</Text>
       <View style={styles.actions}>
         {debtMoveKinds.map((kind) => (
           <AppButton key={kind} title={debtMoveLabels[kind]} onPress={() => openMove(kind)} />
         ))}
       </View>
 
-      <Text style={styles.section}>Hareket geçmişi</Text>
-      {entries.map((entry) => {
-        const isIncoming = entry.toAccountId === person.id;
-        return (
-          <Pressable
-            key={entry.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${transactionTitle(entry, accountNames, new Map(), new Map(), personIds)} işlemini düzenle`}
-            onPress={() =>
-              router.push({ pathname: '/transaction/[id]', params: { id: entry.id } })
+      <Text style={[styles.section, { color: theme.colors.text }]}>Hareket geçmişi</Text>
+      <Card>
+        {entries.map((entry, index) => {
+          const isIncoming = entry.toAccountId === person.id;
+          return (
+            <ListRow
+              key={entry.id}
+              title={transactionTitle(entry, accountNames, new Map(), new Map(), personIds)}
+              subtitle={
+                <>
+                  <Text style={[styles.date, { color: theme.colors.textMuted }]}>{format(toDate(entry.date), 'd MMMM yyyy', { locale: tr })}</Text>
+                  {entry.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{entry.note}</Text> : null}
+                </>
+              }
+              value={
+                <MoneyText
+                  amountMinor={isIncoming ? entry.amountMinor : -entry.amountMinor}
+                  tone={isIncoming ? 'income' : 'expense'}
+                  size="md"
+                />
+              }
+              onPress={() => router.push({ pathname: '/transaction/[id]', params: { id: entry.id } })}
+              last={index === entries.length - 1}
+            />
+          );
+        })}
+        {openingBalanceMinor !== 0 ? (
+          <ListRow
+            title="Eski borç"
+            subtitle={
+              <>
+                {person.openingDate ? (
+                  <Text style={[styles.date, { color: theme.colors.textMuted }]}>{format(toDate(person.openingDate), 'd MMMM yyyy', { locale: tr })}</Text>
+                ) : null}
+                <Text style={[styles.note, { color: theme.colors.textMuted }]}>{openingBalanceMinor > 0 ? 'Size borçluydu' : 'Borçluydunuz'}</Text>
+              </>
             }
-            style={({ pressed }) => [styles.entry, pressed && styles.pressed]}>
-            <View style={styles.entryInfo}>
-              <Text style={styles.entryTitle}>
-                {transactionTitle(entry, accountNames, new Map(), new Map(), personIds)}
-              </Text>
-              <Text style={styles.date}>
-                {format(toDate(entry.date), 'd MMMM yyyy', { locale: tr })}
-              </Text>
-              {entry.note ? <Text style={styles.note}>{entry.note}</Text> : null}
-            </View>
-            <Text style={[styles.entryAmount, isIncoming ? styles.income : styles.expense]}>
-              {formatTRY(isIncoming ? entry.amountMinor : -entry.amountMinor)}
-            </Text>
-          </Pressable>
-        );
-      })}
-      {openingBalanceMinor !== 0 ? (
-        <View style={styles.entry}>
-          <View style={styles.entryInfo}>
-            <Text style={styles.entryTitle}>Eski borç</Text>
-            {person.openingDate ? (
-              <Text style={styles.date}>
-                {format(toDate(person.openingDate), 'd MMMM yyyy', { locale: tr })}
-              </Text>
-            ) : null}
-            <Text style={styles.note}>
-              {openingBalanceMinor > 0 ? 'Size borçluydu' : 'Borçluydunuz'}
-            </Text>
-          </View>
-          <Text
-            style={[
-              styles.entryAmount,
-              openingBalanceMinor > 0 ? styles.income : styles.expense,
-            ]}>
-            {formatTRY(Math.abs(openingBalanceMinor))}
-          </Text>
-        </View>
-      ) : null}
-      {entries.length === 0 && openingBalanceMinor === 0 ? (
-        <Text style={styles.empty}>Henüz hareket yok. Yukarıdaki düğmelerden biriyle ekleyin.</Text>
-      ) : null}
+            value={
+              <MoneyText
+                amountMinor={Math.abs(openingBalanceMinor)}
+                tone={openingBalanceMinor > 0 ? 'income' : 'expense'}
+                size="md"
+              />
+            }
+            last={entries.length === 0}
+          />
+        ) : null}
+        {entries.length === 0 && openingBalanceMinor === 0 ? (
+          <Text style={[styles.empty, { color: theme.colors.textMuted }]}>Henüz hareket yok. Yukarıdaki düğmelerden biriyle ekleyin.</Text>
+        ) : null}
+      </Card>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8, backgroundColor: '#ffffff' },
+  container: { padding: 16, gap: 16 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  message: { fontSize: 15, color: '#4b5563', textAlign: 'center' },
+  message: { fontSize: 15, textAlign: 'center' },
   statusRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   statusInfo: { flex: 1, gap: 4 },
   menuButton: { padding: 6 },
@@ -229,36 +235,17 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
     padding: 16,
-    backgroundColor: 'rgba(17, 24, 39, 0.35)',
   },
   menuSheet: {
     gap: 8,
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#ffffff',
   },
   menuTitle: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
   name: { fontSize: 20, fontWeight: '700' },
-  status: { fontSize: 15, fontWeight: '600' },
-  section: { fontSize: 16, fontWeight: '700', marginTop: 16 },
+  section: { fontSize: 16, fontWeight: '700' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  entry: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  entryInfo: { flex: 1, gap: 2 },
-  entryTitle: { fontSize: 15, fontWeight: '600' },
-  entryAmount: { fontSize: 15, fontWeight: '700' },
-  date: { fontSize: 12, color: '#6b7280' },
-  note: { fontSize: 12, color: '#9ca3af' },
-  income: { color: '#15803d' },
-  expense: { color: '#b91c1c' },
-  neutral: { color: '#6b7280' },
-  pressed: { opacity: 0.6 },
-  empty: { color: '#6b7280', fontStyle: 'italic', marginTop: 8 },
+  date: { fontSize: 12 },
+  note: { fontSize: 12 },
+  empty: { fontStyle: 'italic', marginTop: 8 },
 });

@@ -47,9 +47,6 @@ function DebtSatiri({ row, tone, onPress, last = false }: {
   onPress: () => void;
   last?: boolean;
 }) {
-  const { theme } = useTheme();
-  const amount = tone === 'income' ? formatTRY(row.balanceMinor) : formatTRY(-row.balanceMinor);
-
   return (
     <ListRow
       title={row.name}
@@ -147,9 +144,10 @@ export default function DebtsScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
-      <Text style={[styles.heading, { color: theme.colors.text }]}>Borçlar</Text>
-      
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+      keyboardShouldPersistTaps="handled">
       {/* Toplam kutuları - Özet'teki gibi */}
       <View style={styles.totals}>
         <View style={[styles.totalItem, { backgroundColor: theme.colors.incomeSoft, borderWidth: 1, borderColor: theme.colors.income }]}>
@@ -370,7 +368,6 @@ export default function DebtsScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 16 },
-  heading: { fontSize: 20, fontWeight: '700' },
   totals: { flexDirection: 'row', gap: 10 },
   totalItem: {
     flex: 1,
