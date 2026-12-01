@@ -58,7 +58,7 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress, la
     <TouchableOpacity style={[styles.row as any]} onPress={onPress} onLongPress={onLongPress}>
       <View style={[styles.left as any]}>
         {left}
-        <View>
+        <View style={{ flexShrink: 1 }}>
           <Text style={[styles.titleText as any]}>{title}</Text>
           {subtitle && <Text style={[styles.subtitleText as any]}>{subtitle}</Text>}
         </View>
