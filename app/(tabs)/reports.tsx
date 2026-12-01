@@ -160,18 +160,20 @@ export default function RaporlarEkrani() {
       <MonthPicker month={month} onChange={setMonth} />
 
       <Text style={[styles.heading, { color: theme.colors.text }]}>Gider kategorileri</Text>
-      {pieData.length > 0 ? (
-        <PieChart
-          data={pieData}
-          radius={110}
-          showText={false}
-          donut={false}
-          backgroundColor={theme.colors.surface}
-        />
-      ) : (
-        <Text style={[styles.empty, { color: theme.colors.textMuted }]}>Bu ay için gider kaydı yok.</Text>
-      )}
       <Card>
+        <View style={styles.pieWrap}>
+          {pieData.length > 0 ? (
+            <PieChart
+              data={pieData}
+              radius={110}
+              showText={false}
+              donut={false}
+              backgroundColor={theme.colors.surface}
+            />
+          ) : (
+            <Text style={[styles.empty, { color: theme.colors.textMuted }]}>Bu ay için gider kaydı yok.</Text>
+          )}
+        </View>
         {breakdown.map((item, index) => (
           <ListRow
             key={item.categoryId ?? 'kategorisiz'}
@@ -261,6 +263,7 @@ export default function RaporlarEkrani() {
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 10 },
   heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
+  pieWrap: { alignItems: 'center', marginBottom: 8 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   percent: { fontSize: 14, fontWeight: '500' },
   periodButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
