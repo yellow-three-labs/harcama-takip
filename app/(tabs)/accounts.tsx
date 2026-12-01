@@ -107,9 +107,11 @@ export default function HesaplarEkrani() {
   }
 
   return (
-    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
-      <Text style={[styles.heading, { color: theme.colors.text }]}>Hesaplar</Text>
-      <Card>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.colors.background }}
+        contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
+        keyboardShouldPersistTaps="handled">
+        <Card>
         {(accountRows ?? []).map((account, index) => {
           const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
           const isCard = account.type === 'credit_card';
@@ -122,7 +124,19 @@ export default function HesaplarEkrani() {
                 left={<Ionicons name={iconName} size={22} color={theme.colors.primary} />}
                 title={account.name}
                 subtitle={TYPE_LABELS[account.type]}
-                value={<MoneyText amountMinor={balance} tone="signed" size="md" />}
+                value={
+                  <>
+                    <MoneyText amountMinor={balance} tone="signed" size="md" />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Hesap seçenekleri"
+                      hitSlop={8}
+                      onPress={() => openAccountMenu(account.id, account.name)}
+                      style={styles.menuButton}>
+                      <Ionicons name="ellipsis-vertical" size={18} color={theme.colors.textMuted} />
+                    </Pressable>
+                  </>
+                }
                 onPress={() => openEdit(account.id)}
                 onLongPress={() => openAccountMenu(account.id, account.name)}
                 last={index === (accountRows ?? []).length - 1}
@@ -186,7 +200,7 @@ export default function HesaplarEkrani() {
         />
       </Card>
       <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
-        Düzenlemek için hesaba dokunun; arşivlemek veya silmek için uzun basın.
+        Düzenlemek için hesaba dokunun; arşivlemek veya silmek için üç noktaya basın.
       </Text>
     </ScrollView>
   );
@@ -196,6 +210,7 @@ const styles = StyleSheet.create({
   container: { padding: 16, gap: 16 },
   heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
   accountRowContainer: { gap: 0 },
+  menuButton: { padding: 4 },
   empty: { fontStyle: 'italic' },
   archivedSection: { padding: 0 },
   archivedHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
