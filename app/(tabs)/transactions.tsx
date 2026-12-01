@@ -154,7 +154,7 @@ export default function IslemlerEkrani() {
           <View>
             <SectionHeader title={group.label} />
             <Card>
-              {group.items.map((transaction) => {
+              {group.items.map((transaction, index) => {
                 const isTransfer = transaction.type === 'transfer';
                 const plan = transaction.installmentPlanId
                   ? planById.get(transaction.installmentPlanId)
@@ -170,6 +170,7 @@ export default function IslemlerEkrani() {
                   splitCategories,
                   personIds,
                 );
+                const isLast = index === group.items.length - 1;
 
                 return (
                   <View key={transaction.id} style={styles.transaction}>
@@ -202,6 +203,7 @@ export default function IslemlerEkrani() {
                         router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
                       }
                       onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
+                      last={isLast}
                     />
                     <Pressable
                       accessibilityRole="button"

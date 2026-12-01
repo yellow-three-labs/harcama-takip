@@ -34,9 +34,6 @@ export default function DahaFazlaEkrani() {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.colors.text }]}>Daha fazla</Text>
-      </View>
       <ScrollView contentContainerStyle={styles.container}>
         <Card>
           <ListRow
@@ -61,6 +58,7 @@ export default function DahaFazlaEkrani() {
             title="Ayarlar"
             subtitle="Görünüm, uygulama kilidi, yedekleme"
             onPress={() => router.push('/settings')}
+            last
           />
         </Card>
       </ScrollView>
@@ -70,7 +68,5 @@ export default function DahaFazlaEkrani() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { padding: 16, borderBottomWidth: 1 },
-  headerTitle: { fontSize: 20, fontWeight: '700' },
   container: { padding: 16, gap: 16 },
 });

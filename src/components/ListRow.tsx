@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
 
 export interface ListRowProps {
@@ -9,9 +10,11 @@ export interface ListRowProps {
   left?: React.ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
+  /** Son elemanda alt çizgiyi gizle. Varsayılan false. */
+  last?: boolean;
 }
 
-export function ListRow({ title, subtitle, value, left, onPress, onLongPress }: ListRowProps) {
+export function ListRow({ title, subtitle, value, left, onPress, onLongPress, last = false }: ListRowProps) {
   const { theme } = useTheme();
 
   const styles = useMemo(
@@ -23,7 +26,7 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress }: 
         minHeight: 56,
         paddingHorizontal: 16,
         paddingVertical: 8,
-        borderBottomWidth: 1,
+        borderBottomWidth: last ? 0 : 1,
         borderBottomColor: theme.colors.border as string,
       },
       left: {
@@ -46,7 +49,7 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress }: 
         fontSize: 15,
       },
     }),
-    [theme]
+    [theme, last]
   );
 
   return (
@@ -68,5 +71,3 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress }: 
     </TouchableOpacity>
   );
 }
-
-import { Ionicons } from '@expo/vector-icons';

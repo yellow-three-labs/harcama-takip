@@ -58,7 +58,7 @@ export default function AyarlarEkrani() {
   const [busy, setBusy] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(true);
   const [enrolledLevel, setEnrolledLevel] = useState<SecurityLevel | null>(null);
-  const { preference, setPreference } = useTheme();
+  const { theme, preference, setPreference } = useTheme();
 
   useEffect(() => {
     void SecureStore.getItemAsync(BIOMETRIC_SETTING_KEY).then((value) => {
@@ -259,53 +259,56 @@ export default function AyarlarEkrani() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}>
       {busy ? <ActivityIndicator /> : null}
-      <Text style={styles.heading}>Görünüm</Text>
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Görünüm</Text>
       <SegmentedControl
         options={['Sistem', 'Açık', 'Karanlık']}
         value={preference === 'system' ? 'Sistem' : preference === 'dark' ? 'Karanlık' : 'Açık'}
         onChange={(value) =>
           value === 'Sistem' ? handleAppearanceChange('system') : value === 'Karanlık' ? handleAppearanceChange('dark') : handleAppearanceChange('light')
         }
-        label="Görünüm modu"
       />
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
         Sistem seçildiğinde telefonun ekran temasını takip eder.
       </Text>
 
-      <Text style={styles.heading}>Güvenlik</Text>
-      <View style={styles.toggleRow}>
-        <Text style={styles.label}>Uygulama kilidi</Text>
-        <Switch value={biometricEnabled} onValueChange={(value) => void toggleBiometric(value)} />
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Güvenlik</Text>
+      <View style={[styles.toggleRow, { borderBottomWidth: 1, borderBottomColor: theme.colors.border }]}>
+        <Text style={[styles.label, { color: theme.colors.text }]}>Uygulama kilidi</Text>
+        <Switch
+          value={biometricEnabled}
+          onValueChange={(value) => void toggleBiometric(value)}
+          trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+        />
       </View>
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
         Açılışta parmak izi, yüz tanıma veya telefonun ekran kilidi (PIN, desen, şifre) istenir.
         Değişiklik bir sonraki açılışta geçerli olur.
       </Text>
       {biometricEnabled && enrolledLevel === SecurityLevel.NONE ? (
-        <Text style={styles.warning}>Telefonunuzda ekran kilidi yok; kilit çalışmaz.</Text>
+        <Text style={[styles.warning, { color: theme.colors.danger }]}>Telefonunuzda ekran kilidi yok; kilit çalışmaz.</Text>
       ) : null}
 
-      <Text style={styles.heading}>Veriler</Text>
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Veriler</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Silinenler (${trashCount})`}
         onPress={() => router.push('/trash')}
         style={styles.linkRow}>
-        <Text style={styles.label}>Silinenler ({trashCount})</Text>
-        <Ionicons name="chevron-forward-outline" size={20} color="#6b7280" />
+        <Text style={[styles.label, { color: theme.colors.text }]}>Silinenler ({trashCount})</Text>
+        <Ionicons name="chevron-forward-outline" size={20} color={theme.colors.textMuted} />
       </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Kategoriler"
         onPress={() => router.push('/categories')}
-        style={styles.linkRow}>
-        <Text style={styles.label}>Kategoriler</Text>
-        <Ionicons name="chevron-forward-outline" size={20} color="#6b7280" />
+        style={[styles.linkRow, { borderBottomWidth: 1, borderBottomColor: theme.colors.border }]}>
+        <Text style={[styles.label, { color: theme.colors.text }]}>Kategoriler</Text>
+        <Ionicons name="chevron-forward-outline" size={20} color={theme.colors.textMuted} />
       </Pressable>
 
-      <Text style={styles.heading}>Yedekleme</Text>
+      <Text style={[styles.heading, { color: theme.colors.text }]}>Yedekleme</Text>
       <AppButton title="Yedek al (JSON)" disabled={busy} onPress={() => void handleBackup()} />
       <AppButton
         title="Yedekten geri yükle"
@@ -313,7 +316,7 @@ export default function AyarlarEkrani() {
         onPress={() => void handleRestore()}
       />
       <AppButton title="CSV dışa aktar" disabled={busy} onPress={() => void handleCsv()} />
-      <Text style={styles.hint}>
+      <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
         Yedek dosyasını Drive gibi bir yerde saklayın. Geri yükleme tüm mevcut verileri değiştirir.
       </Text>
     </ScrollView>
@@ -321,7 +324,7 @@ export default function AyarlarEkrani() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 10, backgroundColor: '#ffffff' },
+  container: { padding: 16, gap: 10 },
   heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
   label: { fontSize: 15, fontWeight: '600' },
   toggleRow: {
@@ -336,6 +339,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
   },
-  hint: { fontSize: 12, color: '#6b7280' },
-  warning: { fontSize: 12, color: '#b91c1c', fontWeight: '600' },
+  hint: { fontSize: 12 },
+  warning: { fontSize: 12, fontWeight: '600' },
 });

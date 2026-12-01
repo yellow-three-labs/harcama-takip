@@ -1,19 +1,20 @@
 import { useMemo } from 'react';
-import { Text } from 'react-native';
+import { Text, type TextStyle } from 'react-native';
 import { formatTRY } from '@/src/domain/money';
 import { useTheme } from '@/src/theme';
 
-export type MoneyTone = 'income' | 'expense' | 'auto' | 'neutral';
+export type MoneyTone = 'income' | 'expense' | 'auto' | 'neutral' | 'signed';
 
-export type MoneySize = 'sm' | 'md' | 'lg';
+export type MoneySize = 'sm' | 'md' | 'lg' | 'display';
 
 export interface MoneyTextProps {
   amountMinor: number;
   tone?: MoneyTone;
   size?: MoneySize;
+  style?: TextStyle;
 }
 
-export function MoneyText({ amountMinor, tone = 'auto', size = 'md' }: MoneyTextProps) {
+export function MoneyText({ amountMinor, tone = 'auto', size = 'md', style }: MoneyTextProps) {
   const { theme } = useTheme();
 
   const styles = useMemo(
@@ -22,6 +23,8 @@ export function MoneyText({ amountMinor, tone = 'auto', size = 'md' }: MoneyText
       let displayTone: 'income' | 'expense' | 'neutral' = 'neutral';
       if (tone === 'auto') {
         displayTone = amountMinor >= 0 ? 'income' : 'expense';
+      } else if (tone === 'signed') {
+        displayTone = amountMinor >= 0 ? 'neutral' : 'expense';
       } else {
         displayTone = tone;
       }
@@ -31,40 +34,35 @@ export function MoneyText({ amountMinor, tone = 'auto', size = 'md' }: MoneyText
       const fontSizes = {
         sm: theme.font.caption,
         md: theme.font.body,
-        lg: theme.font.title,
+        lg: theme.font.heading,
+        display: theme.font.display,
       };
 
       const fontSize = fontSizes[size];
+      const fontWeight = size === 'display' ? '700' : size === 'lg' ? '600' : '400';
 
       let textColor = theme.colors.text as string;
-      let bgColor = 'transparent';
 
       if (displayTone === 'income') {
         textColor = theme.colors.income as string;
-        bgColor = theme.colors.incomeSoft as string;
       } else if (displayTone === 'expense') {
         textColor = theme.colors.expense as string;
-        bgColor = theme.colors.expenseSoft as string;
       }
 
       return {
         text: {
           fontSize,
+          fontWeight: fontWeight as TextStyle['fontWeight'],
           color: textColor,
           fontVariant: ['tabular-nums'] as any,
         },
-        bgColor,
         formatted,
       };
     },
     [theme, tone, amountMinor, size]
   );
 
-  const { text: textStyle, bgColor, formatted } = styles;
+  const { text: textStyle, formatted } = styles;
 
-  return (
-    <Text style={[textStyle as any, bgColor !== 'transparent' && { backgroundColor: bgColor as any, paddingHorizontal: 6, paddingVertical: 2 }]}>
-      {formatted}
-    </Text>
-  );
+  return <Text style={[textStyle as any, style]}>{formatted}</Text>;
 }

@@ -109,7 +109,7 @@ export default function OzetEkrani() {
         {/* Durumum kartı */}
         <Card>
           <Text style={[styles.statusTitle, { color: theme.colors.textMuted }]}>Durumum</Text>
-          <MoneyText amountMinor={netWorth.netMinor} tone="auto" size="lg" />
+          <MoneyText amountMinor={netWorth.netMinor} tone="auto" size="display" />
           <Text
             style={[
               styles.statusLabel,
@@ -162,7 +162,7 @@ export default function OzetEkrani() {
         {/* Hesaplar */}
         <SectionHeader title="Hesaplar" />
         <Card>
-          {activeAccounts.map((account) => {
+          {activeAccounts.map((account, index) => {
             const statement = account.type === 'credit_card' ? statements.get(account.id) : null;
             const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
             const iconName = ACCOUNT_ICONS[account.type] ?? 'wallet-outline';
@@ -172,7 +172,8 @@ export default function OzetEkrani() {
                   left={<Ionicons name={iconName} size={22} color={theme.colors.primary} />}
                   title={account.name}
                   subtitle={account.type === 'credit_card' ? 'Kredi kartı' : account.type === 'bank' ? 'Banka' : 'Nakit'}
-                  value={<MoneyText amountMinor={balance} tone="auto" size="md" />}
+                  value={<MoneyText amountMinor={balance} tone="signed" size="md" />}
+                  last={index === activeAccounts.length - 1}
                 />
                 {statement ? (
                   <CardStatementLines statement={statement} theme={theme} />

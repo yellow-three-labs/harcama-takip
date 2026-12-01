@@ -110,7 +110,7 @@ export default function HesaplarEkrani() {
     <ScrollView contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]} keyboardShouldPersistTaps="handled">
       <Text style={[styles.heading, { color: theme.colors.text }]}>Hesaplar</Text>
       <Card>
-        {(accountRows ?? []).map((account) => {
+        {(accountRows ?? []).map((account, index) => {
           const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
           const isCard = account.type === 'credit_card';
           const statement = isCard ? statements.get(account.id) : undefined;
@@ -122,9 +122,10 @@ export default function HesaplarEkrani() {
                 left={<Ionicons name={iconName} size={22} color={theme.colors.primary} />}
                 title={account.name}
                 subtitle={TYPE_LABELS[account.type]}
-                value={<MoneyText amountMinor={balance} tone="auto" size="md" />}
+                value={<MoneyText amountMinor={balance} tone="signed" size="md" />}
                 onPress={() => openEdit(account.id)}
                 onLongPress={() => openAccountMenu(account.id, account.name)}
+                last={index === (accountRows ?? []).length - 1}
               />
               {statement ? (
                 <CardStatementLines statement={statement} theme={theme} />
@@ -154,11 +155,12 @@ export default function HesaplarEkrani() {
             />
           </Pressable>
           {showArchived
-            ? archivedList.map((account) => (
+            ? archivedList.map((account, index) => (
                 <ListRow
                   key={account.id}
                   title={account.name}
                   value={<AppButton title="Arşivden çıkar" onPress={() => void handleUnarchive(account.id)} />}
+                  last={index === archivedList.length - 1}
                 />
               ))
             : null}
