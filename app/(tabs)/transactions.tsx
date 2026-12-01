@@ -177,7 +177,7 @@ export default function IslemlerEkrani() {
                       title={category}
                       subtitle={
                         <>
-                          <Text style={styles.meta}>
+                          <Text style={[styles.meta, { color: theme.colors.textMuted }]}>
                             {isTransfer ? 'Transfer' : source}
                             {installment
                               ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
@@ -188,7 +188,7 @@ export default function IslemlerEkrani() {
                               : ''}
                             {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
                           </Text>
-                          {transaction.note ? <Text style={styles.note}>{transaction.note}</Text> : null}
+                          {transaction.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{transaction.note}</Text> : null}
                         </>
                       }
                       value={
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   },
   deleteButton: { padding: 6 },
   hint: { fontSize: 12, textAlign: 'center', marginTop: 12 },
-  meta: { fontSize: 12, color: '#6b7280' },
-  note: { fontSize: 12, color: '#9ca3af' },
+  meta: { fontSize: 12 },
+  note: { fontSize: 12 },
   empty: { textAlign: 'center', marginTop: 40 },
 });

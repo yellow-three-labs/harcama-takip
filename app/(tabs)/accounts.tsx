@@ -25,7 +25,6 @@ import { toUserMessage } from '@/src/lib/errors';
 import { Card } from '@/src/components/Card';
 import { ListRow } from '@/src/components/ListRow';
 import { MoneyText } from '@/src/components/MoneyText';
-import { SectionHeader } from '@/src/components/SectionHeader';
 import AppButton from '@/src/components/AppButton';
 import { useTheme } from '@/src/theme';
 
@@ -170,7 +169,7 @@ export default function HesaplarEkrani() {
         accessibilityRole="button"
         accessibilityLabel={`Silinenler (${trashCount})`}
         onPress={() => router.push('/trash')}
-        style={styles.trashLink}>
+        style={[styles.trashLink, { borderTopColor: theme.colors.border }]}>
         <Text style={[styles.trashLinkText, { color: theme.colors.danger }]}>Silinenler ({trashCount})</Text>
         <Ionicons name="chevron-forward-outline" size={20} color={theme.colors.textMuted} />
       </Pressable>
@@ -195,7 +194,7 @@ const styles = StyleSheet.create({
   container: { padding: 16, gap: 16 },
   heading: { fontSize: 18, fontWeight: '700', marginTop: 12 },
   accountRowContainer: { gap: 0 },
-  empty: { color: '#6b7280', fontStyle: 'italic' },
+  empty: { fontStyle: 'italic' },
   archivedSection: { padding: 0 },
   archivedHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
   archivedHeaderText: { fontSize: 15, fontWeight: '700' },
@@ -206,7 +205,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
   },
   trashLinkText: { fontSize: 15, fontWeight: '600' },
   hint: { fontSize: 12 },
