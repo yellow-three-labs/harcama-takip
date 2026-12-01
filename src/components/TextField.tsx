@@ -10,6 +10,7 @@ export interface TextFieldProps {
   disabled?: boolean;
   multiline?: boolean;
   secureTextEntry?: boolean;
+  keyboardType?: 'default' | 'number-pad' | 'decimal-pad' | 'numeric' | 'email-address' | 'phone-pad' | 'visible-password';
   rightIcon?: React.ReactNode;
 }
 
@@ -21,6 +22,7 @@ export function TextField({
   disabled,
   multiline = false,
   secureTextEntry = false,
+  keyboardType,
   rightIcon,
 }: TextFieldProps) {
   const { theme } = useTheme();
@@ -62,6 +64,7 @@ export function TextField({
         editable={!disabled}
         multiline={multiline}
         secureTextEntry={secureTextEntry}
+        keyboardType={keyboardType}
         placeholder={placeholder}
         placeholderTextColor={theme.colors.textMuted as string}
       />
