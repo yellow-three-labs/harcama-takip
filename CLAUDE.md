@@ -60,8 +60,8 @@ bash scripts/ui.sh          # ekrandaki metinler + dokunma koordinatları (uiaut
 ## Çalışma yöntemi (kullanıcı tercihi)
 
 - Kodu **opencode** (ücretsiz `opencode/big-pickle`) yazar, Claude brief hazırlar, diff'i okur, testleri kendisi çalıştırır, cihazda doğrular. Ayrıntı ve tuzaklar: `~/.machine-rules/OPENCODE-MODELS.md`.
-- Brief'ler kökte `.opencode-brief-*.md`, çıktılar `opencode-*.log` (ikisi de `.git/info/exclude`'da). Komut:
-  `timeout 3000 ~/.opencode/bin/opencode run -m opencode/big-pickle --auto --title "<başlık>" "$(cat .opencode-brief-X.md)" > opencode-X.log 2>&1` (arka planda; aynı dosyalarda iki opencode aynı anda çalışmaz).
+- Brief'ler `calisma/briefler/brief-*.md`, opencode ve gradle çıktıları `calisma/loglar/*.log` (`calisma/` `.git/info/exclude`'da; köke brief/log koyma). Komut:
+  `timeout 3000 ~/.opencode/bin/opencode run -m opencode/big-pickle --auto --title "<başlık>" "$(cat calisma/briefler/brief-X.md)" > calisma/loglar/opencode-X.log 2>&1` (arka planda; aynı dosyalarda iki opencode aynı anda çalışmaz).
 - opencode her seferinde "testler geçti" der ama cihazda hata çıkıyor (görsel/etkileşim, Android API'leri). Brief'e dosya + neden + istenen davranışı yaz; `--no-verify` yasak, push/PR yok, `android/`'a dokunma kurallarını her brief'e koy.
 - Git: `main`'e doğrudan commit yok (hook zorlar), Conventional Commits + "neden", **merge kullanıcı onayıyla**. Remote yok.
 
