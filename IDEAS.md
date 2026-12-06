@@ -59,3 +59,48 @@ Buradakiler prototip bittikten sonra (Faz 1 MVP) değerlendirilir. Zaten yapılm
 - Veri toplamıyoruz: Yetir'in Play veri güvenliği bölümü konum ve kişisel bilgi toplayıp 3. taraflarla paylaşabildiğini söylüyor. Bizde sunucu yok, veritabanı SQLCipher ile şifreli.
 - Taksit motoru: kesim tarihlerine yayılım, kuruş artığı ilk taksite, raporlarda taksit taksit sayım. Yetir'de yalnız "taksitlere böl" var, ayrıntısı bilinmiyor.
 - Kredi kartında dönem borcu / gelecek dönem / limit (Yetir kesim ve son ödeme gününü yeni eklemiş).
+
+### Planlarımızla karşılaştırma (docs/arastirma/birlesik-plan.md, guncel-plan.md, kapsamli-plan.md)
+
+**Çürüyen varsayım:** Araştırma planları "yerel rakipler eski arayüzlü, modern AI veya taksit/enflasyon analizi sunmuyor" diyordu ve GiderimVar'ı "manuel giriş + SMS tanıma, incelenmedi" diye geçiyordu. GiderimVar artık **Yetir**: modern arayüz, AI giriş, ekstre/fiş okuma, çoklu para birimi, bütçe, hedef, yatırım, widget ve hane senkronu var. Yani "modern yerel rakip yok" boşluğu **kapanmış**; plandaki konumlandırma güncellenmeli.
+
+| Plan maddesi | Bizim plandaki fazı | Yetir'de | Yorum |
+| --- | --- | --- | --- |
+| Hesap/işlem/transfer/split/kategori | Prototip ✅ | Var | Eşit |
+| Kredi kartı kesim, son ödeme, limit | Prototip ✅ | Yeni eklemiş | Biz önde (dönem borcu, gelecek dönem) |
+| Taksit motoru (kesime yayılım, kuruş artığı, rapor) | Prototip ✅ | "Taksitlere böl" | Derinliği bilinmiyor; **asıl farkımız olabilir, doğrulanmalı** |
+| Borç/alacak | Plan dışı, yapıldı ✅ | Var | Eşit |
+| Bütçe, günlük harcanabilir | Faz 1 | Var, öne çıkarılmış | Temel beklenti olmuş |
+| Tekrarlayan işlem, şablon | Faz 1 | Var | Temel beklenti |
+| Altın/döviz/fon | Faz 3 (Plus) | Var, ücretsiz görünüyor | Faz 1'e çekilmeli (zaten sırada) |
+| Widget | Faz 0 PoC'de "denenecek" | Ana ekran + kilit ekranı | Planda özellik olarak yoktu → eklenmeli |
+| CSV/JSON | Prototip ✅ | CSV + PDF rapor | PDF rapor eksik |
+| PDF/XLS ekstre içe aktarma | Faz 2 | AI ile, fotoğraf dahil | Plan doğru; cihaz içi OCR ile yapılabilir |
+| AI metin/fiş girişi | Faz 3, kotalı, bulut | Var | Kural tabanlı sürüm Faz 1'e çekilebilir |
+| Bildirim dinleme | Faz 3 PoC | Görünmüyor (eski SMS tanıma vardı) | **Fırsat**: Android'de banka bildiriminden taslak işlem |
+| Abonelik tespiti | Faz 3 | Görünmüyor | Fırsat |
+| Enflasyon düzeltmeli reel harcama | Faz 3 (Plus) | Yok | **Fırsat**, Türkiye'ye özgü |
+| Kart ekstresiyle mutabakat | Prototip ölçütü | Yok | Fırsat ("kuruşu kuruşuna tutuyor") |
+| Bulut senkron, ortak cüzdan | Faz 2 (Plus/Aile) | Hane senkronu var | Onlar önde; bizde sunucu yok kararı |
+| Veri minimizasyonu, şifreli DB | İlke | Konum + kişisel veri topluyor, 3. tarafla paylaşabiliyor | **En net farkımız** |
+| Ücretsiz çekirdek (bütçe/split/taksit) | İlke | Çoğu ücretsiz, bazı özellikler ücretli; yorumlarda "pahalı" | Fiyatları incelenmeli |
+| Rozet/seri, hedefler | Yok | Var | Sonra |
+
+### Öneriler
+
+1. **Prototipi kapat, sonra Faz 1'e geç.** Eksik: 2 hafta kendi kullanım + kart ekstresiyle kuruş mutabakatı, dalların `main`'e birleştirilmesi, gerçek telefonda geri yükleme denemesi.
+2. **Konumlandırmayı değiştir:** "modern yerel uygulama" artık fark değil. Yeni cümle: **"Verin telefondan çıkmaz; kredi kartını ve taksitlerini kuruşu kuruşuna bilen tek uygulama."** Özellik sayısında Yetir'le yarışma; gizlilik + kart/taksit doğruluğu + Türkiye'ye özgü (enflasyon) üzerine kur.
+3. **Faz 1 sırası (temel beklentiler + ucuz farklar):**
+   1. Altın/döviz hesapları (zaten sırada).
+   2. Tekrarlayan işlemler + şablonlar (aynı altyapı).
+   3. Bütçe + "bugün ne kadar harcayabilirim" + limit aşınca kırmızı kart.
+   4. Ucuz görsel kazanımlar: Özet'e "Fark" kutusu, net varlıkta "geçen aya göre", hesap satırında dönem değişimi, kategori kırılımında yatay çubuk.
+   5. **Taksit takvimi** ekranı: "önümüzdeki aylarda kartlara ne kadar taksit düşecek" — taksit farkımızı görünür kılar.
+4. **AI olmadan "akıllı" giriş (Faz 1 sonu):** cümleden işlem ("dün markette 480", "kuveyt kartla 3 taksit 6000 telefon") kural tabanlı, cihazda; haftalık özet cümlesi şablonla. Kullanıcıya "yapay zekâ" kadar hızlı gelir, veri dışarı çıkmaz.
+5. **Faz 2'ye widget ekle:** "bugün harcanabilir" + hızlı ekle + yaklaşan ödemeler. Expo'da native modül gerekir; Yetir bunu ikinci ekran görüntüsünde öne çıkarıyor, kullanıcılar için görünür bir değer.
+6. **Faz 2 ekstre/fiş okuma cihaz içi:** CSV/Excel ayrıştırma + ML Kit Text Recognition (PDF/fotoğraf). Otomatik kayıt değil, taslak + onay (plan ilkesi 3).
+7. **Faz 3'te Yetir'de olmayanlara yüklen:** bildirim dinleme (banka bildiriminden taslak), abonelik tespiti, enflasyon düzeltmeli reel harcama. LLM soru-cevap en sona, cihaz içi model veya açık onaylı isteğe bağlı bulut.
+8. **Doğrulama işleri (kod değil):**
+   - Yetir'i telefona kurup denemek: taksit gerçekten kesim tarihine yayılıyor mu, kuruş artığı, kart limiti; AI özellikleri ücretli mi, internetsiz çalışıyor mu.
+   - Yetir'in uygulama içi fiyatlarını not etmek (plan fiyat hipotezi ₺79/ay Plus ile karşılaştırma).
+   - Araştırma planlarındaki rakip bölümüne Yetir'i eklemek.
