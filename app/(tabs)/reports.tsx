@@ -22,6 +22,7 @@ import { formatPercentTR } from '@/src/domain/format';
 import { formatCompactTRY, formatTRY } from '@/src/domain/money';
 import { categoryBreakdown, periodTotals, type PeriodGranularity, type PeriodTotal } from '@/src/domain/reports';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { useRefundEntries } from '@/src/features/transactions/useRefundEntries';
 import {
   chartMaxValue,
   chartNoOfSections,
@@ -92,8 +93,10 @@ export default function RaporlarEkrani() {
   );
 
   const entries = transactionRows ?? [];
+  const refundEntries = useRefundEntries();
+  const ledgerEntries = [...entries, ...refundEntries];
   const items = installmentRows ?? [];
-  const breakdown = categoryBreakdown(entries, splitRows ?? [], month, items);
+  const breakdown = categoryBreakdown(ledgerEntries, splitRows ?? [], month, items);
   const purchaseByPlan = new Map(
     entries
       .filter((entry) => entry.installmentPlanId)
@@ -113,7 +116,7 @@ export default function RaporlarEkrani() {
 
   const periodOption =
     PERIOD_OPTIONS.find((option) => option.granularity === granularity) ?? PERIOD_OPTIONS[2];
-  const periods = periodTotals(entries, granularity, new Date(), periodOption.count, items);
+  const periods = periodTotals(ledgerEntries, granularity, new Date(), periodOption.count, items);
   const hasPeriodData = periods.some(
     (item) => item.incomeMinor !== 0 || item.expenseMinor !== 0,
   );

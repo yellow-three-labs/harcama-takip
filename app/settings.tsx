@@ -23,7 +23,7 @@ import {
 import AppButton from '@/src/components/AppButton';
 import { SegmentedControl } from '@/src/components/SegmentedControl';
 import { useTheme } from '@/src/theme';
-import { parseBackup, serializeBackup, accountInsertFromBackup } from '@/src/lib/backup';
+import { parseBackup, serializeBackup, accountInsertFromBackup, installmentPlanInsertFromBackup } from '@/src/lib/backup';
 import { toTransactionsCsv } from '@/src/lib/csv';
 import { toUserMessage } from '@/src/lib/errors';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
@@ -208,18 +208,7 @@ export default function AyarlarEkrani() {
           })),
         );
         if (snapshot.installmentPlans.length > 0) await db.insert(installmentPlans).values(
-          snapshot.installmentPlans.map((row) => ({
-            id: row.id,
-            accountId: row.accountId,
-            totalMinor: row.totalMinor,
-            count: row.count,
-            interestMinor: row.interestMinor,
-            firstStatementDate: toDate(row.firstStatementDate),
-            currency: row.currency,
-            createdAt: toDate(row.createdAt),
-            updatedAt: toDate(row.updatedAt),
-            deletedAt: row.deletedAt ? toDate(row.deletedAt) : null,
-          })),
+          snapshot.installmentPlans.map(installmentPlanInsertFromBackup),
         );
         if (snapshot.installmentItems.length > 0) await db.insert(installmentItems).values(
           snapshot.installmentItems.map((row) => ({

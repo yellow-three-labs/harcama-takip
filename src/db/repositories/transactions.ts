@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   buildInstallmentSchedule,
   cancelInstallmentPlan as buildInstallmentReversals,
+  paidInstallmentCount,
   type InstallmentItem,
 } from '../../domain/installments';
 import { validateSplits } from '../../domain/splits';
@@ -405,18 +406,19 @@ export async function loadTransactionForEdit(
 /**
  * Plan iptali: geçmiş taksitlere dokunulmaz, kalan taksitler ters kayıtla kapanır.
  * Ters kayıtlar installment_items tablosuna negatif tutarlarla yazılır.
+ * İptal edilen planın kimliğini döndürür; plan yoksa null.
  */
 async function cancelPlanForTransaction(
   db: AppDatabase,
   transactionId: string,
   today: Date,
-): Promise<void> {
+): Promise<string | null> {
   const [transaction] = await db
     .select()
     .from(transactions)
     .where(and(eq(transactions.id, transactionId), isNull(transactions.deletedAt)));
 
-  if (!transaction?.installmentPlanId) return;
+  if (!transaction?.installmentPlanId) return null;
 
   const [plan] = await db
     .select()
@@ -437,10 +439,7 @@ async function cancelPlanForTransaction(
     interestMinor: item.interestMinor,
     statementDate: item.statementDate,
   }));
-  const paidCount = items.filter(
-    (item) => item.amountMinor > 0 && new Date(item.statementDate).getTime() <= today.getTime(),
-  ).length;
-  const reversals = buildInstallmentReversals(schedule, paidCount);
+  const reversals = buildInstallmentReversals(schedule, paidInstallmentCount(items, today));
 
   if (reversals.length > 0) {
     await db.insert(installmentItems).values(
@@ -454,6 +453,8 @@ async function cancelPlanForTransaction(
       })),
     );
   }
+
+  return plan.id;
 }
 
 /** Tek işlemde taksit planını iptal eder; çağıran transaction içinde kullanılabilir. */
@@ -467,14 +468,67 @@ export async function cancelInstallmentPlanForTransaction(
   });
 }
 
-/** Taksitli işlemler silinirken plan iptali ve tombstone aynı transaction'da yapılır. */
+export interface PaidInstallmentInfo {
+  count: number;
+  paidCount: number;
+}
+
+/**
+ * Silme onayında "İade / iptal" seçeneğinin gösterilmesi için ödenmiş taksit
+ * sayısını verir. Taksitli olmayan ya da planı bulunmayan işlemde null döner.
+ */
+export async function getPaidInstallmentInfo(
+  db: AppDatabase,
+  id: string,
+  today: Date = new Date(),
+): Promise<PaidInstallmentInfo | null> {
+  const [transaction] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+  if (!transaction?.installmentPlanId) return null;
+
+  const [plan] = await db
+    .select()
+    .from(installmentPlans)
+    .where(
+      and(
+        eq(installmentPlans.id, transaction.installmentPlanId),
+        isNull(installmentPlans.deletedAt),
+      ),
+    );
+  if (!plan) return null;
+
+  const items = await db
+    .select()
+    .from(installmentItems)
+    .where(and(eq(installmentItems.planId, plan.id), isNull(installmentItems.deletedAt)));
+
+  return { count: plan.count, paidCount: paidInstallmentCount(items, today) };
+}
+
+export type TransactionDeleteMode = 'erase' | 'refund';
+
+/**
+ * İşlemi yumuşak siler. `erase` hiç girilmemiş gibi davranır: plan kalemlerine
+ * dokunmaz, ters kayıt üretmez. `refund` ödenmiş taksitleri bırakıp kalanları
+ * ters kayıtla kapatır ve planı `cancelledAt` ile iade olarak işaretler; böylece
+ * ödenmiş kısım kart ekstresi, rapor ve bakiyede tutarlı sayılır.
+ */
 export async function softDeleteTransaction(
   db: AppDatabase,
   id: string,
   today: Date = new Date(),
+  mode: TransactionDeleteMode = 'erase',
 ): Promise<void> {
   await db.$client.withTransactionAsync(async () => {
-    await cancelPlanForTransaction(db, id, today);
+    const planId = mode === 'refund' ? await cancelPlanForTransaction(db, id, today) : null;
+    if (planId) {
+      await db
+        .update(installmentPlans)
+        .set({ cancelledAt: today, updatedAt: today })
+        .where(eq(installmentPlans.id, planId));
+    }
     await db
       .update(transactions)
       .set({ deletedAt: today })
@@ -519,6 +573,11 @@ export async function restoreTransaction(
             lt(installmentItems.amountMinor, 0),
           ),
         );
+      // İade işareti temizlenir; plan ve tüm kalemler silmeden önceki hâline döner.
+      await db
+        .update(installmentPlans)
+        .set({ cancelledAt: null, updatedAt: now })
+        .where(eq(installmentPlans.id, transaction.installmentPlanId));
     }
   });
 }

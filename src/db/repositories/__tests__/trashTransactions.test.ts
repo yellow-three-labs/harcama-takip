@@ -8,6 +8,7 @@ import {
 } from '../../schema';
 import { cardStatementSummary } from '../../../domain/cardStatement';
 import { computeBalance } from '../../../domain/balance';
+import { activeCardInstallmentPlanIds } from '../../../domain/refundedInstallments';
 import { createAccount, trashAccount } from '../accounts';
 import {
   createTransaction,
@@ -22,10 +23,16 @@ const today = new Date(2026, 0, 20);
 
 async function cardSummary(db: import('../../client').AppDatabase, accountId: string) {
   const [account] = await db.select().from(accountsTable).where(eq(accountsTable.id, accountId));
-  const entries = await db.select().from(transactionsTable).where(isNull(transactionsTable.deletedAt));
+  const allEntries = await db.select().from(transactionsTable);
+  const entries = allEntries.filter((entry) => !entry.deletedAt);
   const plans = await db.select().from(plansTable).where(isNull(plansTable.deletedAt));
   const items = await db.select().from(itemsTable).where(isNull(itemsTable.deletedAt));
-  const planIds = new Set(plans.filter((plan) => plan.accountId === accountId).map((plan) => plan.id));
+  const included = activeCardInstallmentPlanIds(allEntries, plans);
+  const planIds = new Set(
+    plans
+      .filter((plan) => plan.accountId === accountId && included.has(plan.id))
+      .map((plan) => plan.id),
+  );
 
   return cardStatementSummary({
     statementDay: account.statementDay!,
@@ -93,7 +100,7 @@ describe('restoreTransaction', () => {
     });
     const before = await cardSummary(db, card.id);
 
-    await softDeleteTransaction(db, transaction.id, today);
+    await softDeleteTransaction(db, transaction.id, today, 'refund');
     expect(await cardSummary(db, card.id)).not.toEqual(before);
 
     await restoreTransaction(db, transaction.id);

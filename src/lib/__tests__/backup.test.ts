@@ -2,6 +2,7 @@ import { format } from 'date-fns';
 
 import {
   accountInsertFromBackup,
+  installmentPlanInsertFromBackup,
   parseBackup,
   serializeBackup,
   type BackupData,
@@ -81,6 +82,7 @@ const backupData: BackupData = {
       count: 3,
       interestMinor: 1500,
       firstStatementDate: new Date('2026-02-01T00:00:00.000Z'),
+      cancelledAt: null,
       currency: 'TRY',
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -180,6 +182,19 @@ describe('serializeBackup', () => {
     expect(snapshot.transactions[0].deletedAt).toBe(deletedAt.toISOString());
     expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
   });
+
+  it('iade edilmiş planın cancelledAt tarihini ISO metne çevirir', () => {
+    const cancelledAt = new Date('2026-10-20T00:00:00.000Z');
+    const withRefund: BackupData = {
+      ...backupData,
+      installmentPlans: [{ ...backupData.installmentPlans[0], cancelledAt }],
+    };
+
+    const snapshot = serializeBackup(withRefund, EXPORTED_AT);
+
+    expect(snapshot.installmentPlans[0].cancelledAt).toBe(cancelledAt.toISOString());
+    expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
 });
 
 describe('parseBackup', () => {
@@ -204,6 +219,17 @@ describe('parseBackup', () => {
     const parsed = parseBackup(JSON.stringify(snapshot));
 
     expect(parsed.accounts[0].openingDate).toBeNull();
+  });
+
+  it('cancelledAt alanı olmayan eski yedeği null ile kabul eder', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      installmentPlans: Record<string, unknown>[];
+    };
+    delete snapshot.installmentPlans[0].cancelledAt;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+
+    expect(parsed.installmentPlans[0].cancelledAt).toBeNull();
   });
 
   it('bozuk JSON için Türkçe hata fırlatır', () => {
@@ -306,5 +332,44 @@ describe('accountInsertFromBackup', () => {
     });
     expect(insert.createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
     expect(insert.updatedAt).toEqual(new Date('2026-01-02T00:00:00.000Z'));
+  });
+});
+
+describe('installmentPlanInsertFromBackup', () => {
+  it('iade işaretini ve plan tarihlerini korur', () => {
+    const cancelledAt = new Date('2026-10-20T00:00:00.000Z');
+    const snapshot = serializeBackup(
+      {
+        ...backupData,
+        installmentPlans: [{ ...backupData.installmentPlans[0], cancelledAt }],
+      },
+      EXPORTED_AT,
+    );
+    const parsed = parseBackup(JSON.stringify(snapshot));
+    const insert = installmentPlanInsertFromBackup(parsed.installmentPlans[0]);
+
+    expect(insert.cancelledAt).toEqual(cancelledAt);
+    expect(insert.firstStatementDate).toEqual(new Date('2026-02-01T00:00:00.000Z'));
+    expect(insert).toMatchObject({
+      id: 'plan-1',
+      accountId: 'acc-1',
+      totalMinor: 300000,
+      count: 3,
+      interestMinor: 1500,
+      deletedAt: null,
+    });
+  });
+
+  it('cancelledAt alanı olmayan eski yedekte null yazar', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      installmentPlans: Record<string, unknown>[];
+    };
+    delete snapshot.installmentPlans[0].cancelledAt;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+    const insert = installmentPlanInsertFromBackup(parsed.installmentPlans[0]);
+
+    expect(parsed.installmentPlans[0].cancelledAt).toBeNull();
+    expect(insert.cancelledAt).toBeNull();
   });
 });

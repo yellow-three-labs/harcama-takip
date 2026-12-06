@@ -44,6 +44,7 @@ CREATE TABLE transaction_splits (
 CREATE TABLE installment_plans (
   id text PRIMARY KEY NOT NULL, account_id text NOT NULL, total_minor integer NOT NULL,
   count integer NOT NULL, interest_minor integer DEFAULT 0 NOT NULL, first_statement_date integer NOT NULL,
+  cancelled_at integer,
   currency text DEFAULT 'TRY' NOT NULL,
   created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer,
   FOREIGN KEY (account_id) REFERENCES accounts(id)

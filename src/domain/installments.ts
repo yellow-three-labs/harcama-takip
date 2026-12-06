@@ -147,6 +147,24 @@ export function buildInstallmentSchedule(input: InstallmentInput): InstallmentIt
   }));
 }
 
+/**
+ * Kesim tarihi `today` (dahil) veya öncesine gelmiş pozitif taksit sayısı.
+ * Ters kayıtlar negatif tutarlı olduğu için sayılmaz.
+ */
+export function paidInstallmentCount(
+  items: readonly { amountMinor: number; statementDate: Date | string }[],
+  today: Date | string = new Date(),
+): number {
+  const cutoff = typeof today === 'string' ? parseISO(today) : today;
+  if (!(cutoff instanceof Date) || !isValid(cutoff)) {
+    throw new TypeError(`Geçersiz tarih: ${String(today)}`);
+  }
+
+  return items.filter(
+    (item) => item.amountMinor > 0 && new Date(item.statementDate).getTime() <= cutoff.getTime(),
+  ).length;
+}
+
 /** İptal: ödenmemiş taksitler ters kayıtla kapanır, geçmiş değiştirilmez. */
 export function cancelInstallmentPlan(
   schedule: readonly InstallmentItem[],

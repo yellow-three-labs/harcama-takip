@@ -1,25 +1,58 @@
 import { Alert } from 'react-native';
 
 import type { AppDatabase } from '@/src/db/client';
-import { softDeleteTransaction } from '@/src/db/repositories/transactions';
+import {
+  getPaidInstallmentInfo,
+  softDeleteTransaction,
+  type TransactionDeleteMode,
+} from '@/src/db/repositories/transactions';
 import { toUserMessage } from '@/src/lib/errors';
 
-/** Liste ve düzenleme ekranının aynı onay metniyle silme kullanması için ortak akış. */
+/**
+ * Liste ve düzenleme ekranının aynı onay metniyle silme kullanması için ortak akış.
+ * Ödenmiş taksidi olan işlemde "tamamen sil" ile "iade / iptal" ayrılır; diğer
+ * işlemlerde tek "Sil" onayı hiç girilmemiş gibi siler.
+ */
 export function confirmDeleteTransaction(
   db: AppDatabase,
   id: string,
   onDeleted?: () => void,
 ): void {
-  Alert.alert('İşlemi sil', 'Bu işlem silinecek. Taksitliyse kalan taksitler iptal edilir.', [
-    { text: 'Vazgeç', style: 'cancel' },
-    {
-      text: 'Sil',
-      style: 'destructive',
-      onPress: () => {
-        void softDeleteTransaction(db, id)
-          .then(() => onDeleted?.())
-          .catch((cause: unknown) => Alert.alert('Silinemedi', toUserMessage(cause)));
-      },
-    },
-  ]);
+  const today = new Date();
+
+  function runDelete(mode: TransactionDeleteMode) {
+    void softDeleteTransaction(db, id, today, mode)
+      .then(() => onDeleted?.())
+      .catch((cause: unknown) => Alert.alert('Silinemedi', toUserMessage(cause)));
+  }
+
+  void getPaidInstallmentInfo(db, id, today)
+    .then((info) => {
+      if (info && info.paidCount > 0) {
+        Alert.alert(
+          'Taksitli işlemi sil',
+          `${info.count} taksitten ${info.paidCount} tanesi ödendi. Ne yapmak istiyorsunuz?`,
+          [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+              text: 'Yanlış girdim, tamamen sil',
+              style: 'destructive',
+              onPress: () => runDelete('erase'),
+            },
+            { text: 'İade / iptal', onPress: () => runDelete('refund') },
+          ],
+        );
+        return;
+      }
+
+      Alert.alert('İşlemi sil', 'Bu işlem silinecek.', [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Sil',
+          style: 'destructive',
+          onPress: () => runDelete('erase'),
+        },
+      ]);
+    })
+    .catch((cause: unknown) => Alert.alert('Silinemedi', toUserMessage(cause)));
 }

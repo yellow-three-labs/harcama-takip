@@ -13,6 +13,7 @@ import { toUserMessage } from './errors';
 
 type TransactionSplit = typeof import('../db/schema').transactionSplits.$inferSelect;
 type AccountInsert = typeof import('../db/schema').accounts.$inferInsert;
+type InstallmentPlanInsert = typeof import('../db/schema').installmentPlans.$inferInsert;
 
 /** Tablo satırındaki Date alanlarını JSON'da ISO metne çevirir. */
 type Serialized<T> = {
@@ -124,6 +125,8 @@ const planSchema = z.object({
   count: minor,
   interestMinor: minor,
   firstStatementDate: isoDate,
+  // Eski yedeklerde bu alan yoktur; null olarak geri yüklenebilmelidir.
+  cancelledAt: isoDate.nullable().default(null),
   currency: z.string(),
   ...timestamps,
 });
@@ -230,6 +233,28 @@ export function accountInsertFromBackup(row: Serialized<Account>): AccountInsert
     dueDay: row.dueDay,
     creditLimitMinor: row.creditLimitMinor,
     archived: row.archived,
+    createdAt: backupDate(row.createdAt),
+    updatedAt: backupDate(row.updatedAt),
+    deletedAt: row.deletedAt ? backupDate(row.deletedAt) : null,
+  };
+}
+
+/**
+ * Taksit planı satırını veritabanına yazılacak değere çevirir. İade işareti
+ * (`cancelledAt`) eski yedeklerde yoksa null kalır; kolon yokluğu hata vermez.
+ */
+export function installmentPlanInsertFromBackup(
+  row: Serialized<InstallmentPlan>,
+): InstallmentPlanInsert {
+  return {
+    id: row.id,
+    accountId: row.accountId,
+    totalMinor: row.totalMinor,
+    count: row.count,
+    interestMinor: row.interestMinor,
+    firstStatementDate: backupDate(row.firstStatementDate),
+    cancelledAt: row.cancelledAt ? backupDate(row.cancelledAt) : null,
+    currency: row.currency,
     createdAt: backupDate(row.createdAt),
     updatedAt: backupDate(row.updatedAt),
     deletedAt: row.deletedAt ? backupDate(row.deletedAt) : null,

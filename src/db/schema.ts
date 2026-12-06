@@ -107,6 +107,8 @@ export const installmentPlans = sqliteTable(
     count: integer('count').notNull(),
     interestMinor: integer('interest_minor').notNull().default(0),
     firstStatementDate: integer('first_statement_date', { mode: 'timestamp' }).notNull(),
+    /** "İade / iptal" modunda silinen alışverişin iade zamanı; normal planda null. */
+    cancelledAt: integer('cancelled_at', { mode: 'timestamp' }),
     currency: text('currency').notNull().default('TRY'),
     ...timestamps,
   },

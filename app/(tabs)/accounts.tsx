@@ -19,6 +19,7 @@ import AccountForm from '@/src/features/accounts/AccountForm';
 import { confirmDeleteAccount } from '@/src/features/accounts/confirmDeleteAccount';
 import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
+import { useRefundEntries } from '@/src/features/transactions/useRefundEntries';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
 import { toUserMessage } from '@/src/lib/errors';
@@ -58,6 +59,8 @@ export default function HesaplarEkrani() {
     [db],
   );
   const entries = transactionRows ?? [];
+  const refundEntries = useRefundEntries();
+  const ledgerEntries = [...entries, ...refundEntries];
   const archivedList = archivedRows ?? [];
   const statements = useCardStatements(accountRows ?? []);
 
@@ -113,7 +116,7 @@ export default function HesaplarEkrani() {
         keyboardShouldPersistTaps="handled">
         <Card>
         {(accountRows ?? []).map((account, index) => {
-          const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
+          const balance = computeBalance(account.openingBalanceMinor, ledgerEntries, account.id);
           const isCard = account.type === 'credit_card';
           const statement = isCard ? statements.get(account.id) : undefined;
           const iconName = ACCOUNT_ICONS[account.type] ?? 'wallet-outline';

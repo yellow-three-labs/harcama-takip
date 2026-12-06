@@ -13,6 +13,7 @@ import {
   cardStatementSummary,
   type CardStatementSummary,
 } from '@/src/domain/cardStatement';
+import { activeCardInstallmentPlanIds } from '@/src/domain/refundedInstallments';
 
 /** Tüm kredi kartları için dönem borçları ve kullanılabilir limit. */
 export function useCardStatements(
@@ -20,10 +21,8 @@ export function useCardStatements(
   today: Date = new Date(),
 ): Map<string, CardStatementSummary> {
   const db = useDatabase();
-  const { data: transactionRows } = useLiveQuery(
-    db.select().from(transactions).where(isNull(transactions.deletedAt)),
-    [db],
-  );
+  // Silinmiş satın almalar da okunur: iade edilen planların ödenmiş kalemleri sayılır.
+  const { data: transactionRows } = useLiveQuery(db.select().from(transactions), [db]);
   const { data: planRows } = useLiveQuery(
     db.select().from(installmentPlans).where(isNull(installmentPlans.deletedAt)),
     [db],
@@ -35,8 +34,10 @@ export function useCardStatements(
 
   return useMemo(() => {
     const result = new Map<string, CardStatementSummary>();
-    const entries = transactionRows ?? [];
+    const allEntries = transactionRows ?? [];
+    const entries = allEntries.filter((entry) => !entry.deletedAt);
     const items = itemRows ?? [];
+    const includedPlanIds = activeCardInstallmentPlanIds(allEntries, planRows ?? []);
 
     for (const account of accountRows) {
       if (account.type !== 'credit_card') continue;
@@ -44,7 +45,9 @@ export function useCardStatements(
 
       const planIds = new Set(
         (planRows ?? [])
-          .filter((plan) => plan.accountId === account.id)
+          .filter(
+            (plan) => plan.accountId === account.id && includedPlanIds.has(plan.id),
+          )
           .map((plan) => plan.id),
       );
 

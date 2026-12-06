@@ -4,6 +4,7 @@ import {
   buildInstallmentSchedule,
   cancelInstallmentPlan,
   installmentDisplay,
+  paidInstallmentCount,
   statementDateFor,
   type InstallmentInput,
 } from '../installments';
@@ -187,6 +188,25 @@ describe('cancelInstallmentPlan', () => {
   it('ödenmemiş taksit sayısı geçersizse hata fırlatır', () => {
     expect(() => cancelInstallmentPlan(schedule, -1)).toThrow();
     expect(() => cancelInstallmentPlan(schedule, 1.5)).toThrow();
+  });
+});
+
+describe('paidInstallmentCount', () => {
+  const schedule = buildInstallmentSchedule({ ...base, purchaseDate: new Date(2026, 8, 10) });
+
+  it('kesim tarihi bugüne (dahil) gelmiş taksitleri sayar', () => {
+    expect(paidInstallmentCount(schedule, new Date(2026, 9, 20))).toBe(2);
+    expect(paidInstallmentCount(schedule, new Date(2026, 8, 15))).toBe(1);
+    expect(paidInstallmentCount(schedule, new Date(2026, 8, 14))).toBe(0);
+  });
+
+  it('ters kayıtları (negatif tutarları) saymaz', () => {
+    const items = [...schedule.slice(0, 2), ...cancelInstallmentPlan(schedule, 2)];
+    expect(paidInstallmentCount(items, new Date(2027, 5, 1))).toBe(2);
+  });
+
+  it('geçersiz tarihi reddeder', () => {
+    expect(() => paidInstallmentCount(schedule, 'gecersiz')).toThrow(/tarih/);
   });
 });
 

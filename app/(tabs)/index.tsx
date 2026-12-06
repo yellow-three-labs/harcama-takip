@@ -28,6 +28,7 @@ import { computeNetWorth } from '@/src/domain/netWorth';
 import { monthlyTotals } from '@/src/domain/reports';
 import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
+import { useRefundEntries } from '@/src/features/transactions/useRefundEntries';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { useTheme } from '@/src/theme';
 
@@ -69,11 +70,13 @@ export default function OzetEkrani() {
   );
 
   const entries = transactionRows ?? [];
+  const refundEntries = useRefundEntries();
+  const ledgerEntries = [...entries, ...refundEntries];
   const activeAccounts = accountRows ?? [];
-  const totals = monthlyTotals(entries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
+  const totals = monthlyTotals(ledgerEntries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
   const debts = summarizeDebts([], entries);
   const statements = useCardStatements(activeAccounts);
-  const netWorth = computeNetWorth(activeAccounts, entries);
+  const netWorth = computeNetWorth(activeAccounts, ledgerEntries);
   const monthDeltaMinor = totals.incomeMinor - totals.expenseMinor;
 
   const monthLabel = useMemo(
@@ -168,7 +171,7 @@ export default function OzetEkrani() {
         <Card>
           {activeAccounts.map((account, index) => {
             const statement = account.type === 'credit_card' ? statements.get(account.id) : null;
-            const balance = computeBalance(account.openingBalanceMinor, entries, account.id);
+            const balance = computeBalance(account.openingBalanceMinor, ledgerEntries, account.id);
             const iconName = ACCOUNT_ICONS[account.type] ?? 'wallet-outline';
             return (
               <View key={account.id} style={styles.accountRowContainer}>

@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 
 import type { AppDatabase } from '../../client';
-import { installmentItems, transactions } from '../../schema';
+import { installmentItems, installmentPlans, transactions } from '../../schema';
 import {
   cancelInstallmentPlanForTransaction,
   softDeleteTransaction,
@@ -94,14 +94,26 @@ describe('cancelInstallmentPlanForTransaction — repository', () => {
     expect(reversals.every((item) => item.amountMinor < 0)).toBe(true);
   });
 
-  it('yumuşak silme ile iptali tek transaction içinde yapar', async () => {
+  it('iade modunda yumuşak silme ile iptali tek transaction içinde yapar', async () => {
     const { db, inserted, updated } = fakeDb();
     const today = new Date(2026, 0, 20);
 
-    await softDeleteTransaction(db, transactionId, today);
+    await softDeleteTransaction(db, transactionId, today, 'refund');
 
     expect(db.$client.withTransactionAsync).toHaveBeenCalledTimes(1);
     expect(inserted.some((entry) => entry.table === installmentItems)).toBe(true);
+    expect(updated.some((entry) => entry.table === installmentPlans)).toBe(true);
+    expect(updated.some((entry) => entry.table === transactions)).toBe(true);
+  });
+
+  it('tamamen sil modunda ters kayıt ve iade işareti üretmez', async () => {
+    const { db, inserted, updated } = fakeDb();
+    const today = new Date(2026, 0, 20);
+
+    await softDeleteTransaction(db, transactionId, today, 'erase');
+
+    expect(inserted).toHaveLength(0);
+    expect(updated.some((entry) => entry.table === installmentPlans)).toBe(false);
     expect(updated.some((entry) => entry.table === transactions)).toBe(true);
   });
 
