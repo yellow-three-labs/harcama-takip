@@ -97,6 +97,15 @@ export default function IslemlerEkrani() {
     }
     return grouped;
   }, [installmentRows]);
+  const cashbackByParent = useMemo(() => {
+    const grouped = new Map<string, typeof transactionsTable.$inferSelect>();
+    for (const transaction of transactionRows ?? []) {
+      if (transaction.parentTransactionId && transaction.type === 'income') {
+        grouped.set(transaction.parentTransactionId, transaction);
+      }
+    }
+    return grouped;
+  }, [transactionRows]);
 
   const groups = useMemo<Group[]>(() => {
     const matching = (transactionRows ?? [])
@@ -163,6 +172,8 @@ export default function IslemlerEkrani() {
                   ? installmentDisplay(itemsByPlan.get(plan.id) ?? [], plan)
                   : null;
                 const source = accountName.get(transaction.accountId) ?? 'Bilinmeyen hesap';
+                const cashback = cashbackByParent.get(transaction.id) ?? null;
+                const editId = transaction.parentTransactionId ?? transaction.id;
                 const category = transactionTitle(
                   transaction,
                   accountName,
@@ -188,6 +199,7 @@ export default function IslemlerEkrani() {
                           ? ` · ${plan.count} taksit`
                           : ''}
                         {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
+                        {cashback ? ` · İade ${formatTRY(cashback.amountMinor)}` : ''}
                       </Text>
                       {transaction.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{transaction.note}</Text> : null}
                     </>
@@ -211,7 +223,7 @@ export default function IslemlerEkrani() {
                     </>
                   }
                   onPress={() =>
-                    router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
+                    router.push({ pathname: '/transaction/[id]', params: { id: editId } })
                   }
                   onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
                   last={isLast}

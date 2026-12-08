@@ -59,6 +59,8 @@ export type TransactionFormInitial = {
   note: string | null;
   splits: Array<{ categoryId: string | null; amountMinor: number; note: string | null }>;
   installment: { count: number; interestMinor: number } | null;
+  /** Gidere bağlı nakit iade tutarı; yoksa null. */
+  cashbackMinor: number | null;
 };
 
 type TransactionFormProps = {
@@ -96,6 +98,12 @@ export default function TransactionForm({
   const [categoryId, setCategoryId] = useState<string | null>(initial?.categoryId ?? null);
   const [date, setDate] = useState(initial?.date ?? new Date());
   const [note, setNote] = useState(initial?.note ?? '');
+  const [cashbackEnabled, setCashbackEnabled] = useState((initial?.cashbackMinor ?? 0) > 0);
+  const [cashbackText, setCashbackText] = useState(
+    initial?.cashbackMinor
+      ? sanitizeAmountInput(formatTRYInput(initial.cashbackMinor))
+      : '',
+  );
   const [splitEnabled, setSplitEnabled] = useState((initial?.splits.length ?? 0) > 0);
   const [rows, setRows] = useState<SplitRow[]>(() =>
     initial?.splits.length
@@ -152,6 +160,17 @@ export default function TransactionForm({
   );
 
   const amountMinor = safeParse(amountText);
+  const cashbackMinor = safeParse(cashbackText);
+  const cashbackValid =
+    !cashbackEnabled ||
+    (cashbackMinor != null && cashbackMinor > 0 && amountMinor != null && cashbackMinor <= amountMinor);
+  const cashbackError = !cashbackEnabled
+    ? null
+    : cashbackMinor == null || cashbackMinor <= 0
+      ? "Nakit iade tutarı 0'dan büyük olmalı"
+      : amountMinor != null && cashbackMinor > amountMinor
+        ? 'Nakit iade tutarı giderden büyük olamaz'
+        : null;
   const splitAmounts = rows.map((row) => safeParse(row.amount));
   // Boş/geçersiz satır kalanı sıfırlamasın; yalnızca geçerli tutarlar sayılsın.
   const validSplitAmounts = splitAmounts.filter((value): value is number => value != null && value > 0);
@@ -184,13 +203,17 @@ export default function TransactionForm({
     effectiveAccountId != null &&
     (type !== 'transfer' || (toAccountId != null && toAccountId !== effectiveAccountId)) &&
     (!splitEnabled || (splitsValid && remaining === 0)) &&
-    (!installmentEnabled || (cardAccount != null && validInstallmentCount));
+    (!installmentEnabled || (cardAccount != null && validInstallmentCount)) &&
+    cashbackValid;
 
   function changeType(next: TransactionType) {
     if (next === type) return;
     setType(next);
     setCategoryId(null);
-    if (next !== 'expense') setInstallmentEnabled(false);
+    if (next !== 'expense') {
+      setInstallmentEnabled(false);
+      setCashbackEnabled(false);
+    }
     if (next === 'transfer') setSplitEnabled(false);
   }
 
@@ -274,6 +297,8 @@ export default function TransactionForm({
           : initial?.installment != null
             ? null
             : undefined,
+        cashbackMinor:
+          type === 'expense' && cashbackEnabled ? cashbackMinor : null,
       });
     } catch (cause) {
       Alert.alert('İşlem kaydedilemedi', toUserMessage(cause));
@@ -432,6 +457,33 @@ export default function TransactionForm({
           <Ionicons name="calendar-outline" size={20} color={theme.colors.primary} />
         </Pressable>
       )}
+
+      {type === 'expense' ? (
+        <>
+          <View style={styles.toggleRow}>
+            <Text style={[styles.toggleLabel, { color: theme.colors.text }]}>Nakit iade</Text>
+            <Switch
+              value={cashbackEnabled}
+              onValueChange={setCashbackEnabled}
+              trackColor={{ false: theme.colors.border, true: theme.colors.primary }}
+            />
+          </View>
+          {cashbackEnabled ? (
+            <>
+              <TextField
+                placeholder="İade tutarı"
+                value={cashbackText}
+                onChangeText={(value) => setCashbackText(sanitizeAmountInput(value))}
+                keyboardType="decimal-pad"
+                rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
+              />
+              {cashbackError ? (
+                <Text style={[styles.warning, { color: theme.colors.expense }]}>{cashbackError}</Text>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
 
       <Text style={[styles.heading, { color: theme.colors.text }]}>Not</Text>
       <TextField value={note} onChangeText={setNote} placeholder="İsteğe bağlı" multiline />

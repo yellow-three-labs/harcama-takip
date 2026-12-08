@@ -104,6 +104,8 @@ const transactionSchema = z.object({
     .nullable()
     .default(null),
   installmentPlanId: z.string().nullable(),
+  // Eski yedeklerde bu alan yoktur; nakit iadesiz olarak geri yüklenir.
+  parentTransactionId: z.string().nullable().default(null),
   currency: z.string(),
   ...timestamps,
 });

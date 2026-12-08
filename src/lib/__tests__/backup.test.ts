@@ -55,6 +55,7 @@ const backupData: BackupData = {
       note: 'Haftalık alışveriş',
       debtKind: null,
       installmentPlanId: null,
+      parentTransactionId: null,
       currency: 'TRY',
       createdAt: new Date('2026-01-05T12:00:00.000Z'),
       updatedAt: new Date('2026-01-05T12:00:00.000Z'),
@@ -161,6 +162,20 @@ describe('serializeBackup', () => {
     expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 
+  it('nakit iade bağını yedeğe taşır', () => {
+    const withCashback: BackupData = {
+      ...backupData,
+      transactions: [
+        { ...backupData.transactions[0], id: 'txn-cashback', type: 'income', parentTransactionId: 'txn-1' },
+      ],
+    };
+
+    const snapshot = serializeBackup(withCashback, EXPORTED_AT);
+
+    expect(snapshot.transactions[0].parentTransactionId).toBe('txn-1');
+    expect(parseBackup(JSON.stringify(snapshot))).toEqual(snapshot);
+  });
+
   it('boş listeleri korur', () => {
     const snapshot = serializeBackup(emptyBackup, EXPORTED_AT);
 
@@ -230,6 +245,17 @@ describe('parseBackup', () => {
     const parsed = parseBackup(JSON.stringify(snapshot));
 
     expect(parsed.installmentPlans[0].cancelledAt).toBeNull();
+  });
+
+  it('parentTransactionId alanı olmayan eski yedeği null ile kabul eder', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      transactions: Record<string, unknown>[];
+    };
+    delete snapshot.transactions[0].parentTransactionId;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+
+    expect(parsed.transactions[0].parentTransactionId).toBeNull();
   });
 
   it('bozuk JSON için Türkçe hata fırlatır', () => {

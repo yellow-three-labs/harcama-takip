@@ -68,6 +68,8 @@ export const transactions = sqliteTable(
       .$defaultFn(() => new Date()),
     note: text('note'),
     installmentPlanId: text('installment_plan_id'),
+    /** Nakit iade (cashback) geliri, iadeyi doğuran gideri işaret eder. */
+    parentTransactionId: text('parent_transaction_id'),
     currency: text('currency').notNull().default('TRY'),
     debtKind: text('debt_kind', {
       enum: ['lend', 'borrow', 'payment_received', 'payment_made'],
@@ -77,6 +79,7 @@ export const transactions = sqliteTable(
   (table) => [
     index('transactions_account_date_idx').on(table.accountId, table.date),
     index('transactions_plan_idx').on(table.installmentPlanId),
+    index('transactions_parent_idx').on(table.parentTransactionId),
   ],
 );
 

@@ -75,7 +75,7 @@ export default function IslemDuzenlemeEkrani() {
     );
   }
 
-  const { transaction, splits, plan } = loaded;
+  const { transaction, splits, plan, cashback } = loaded;
   const initial: TransactionFormInitial = {
     type: transaction.type,
     accountId: transaction.accountId,
@@ -90,6 +90,7 @@ export default function IslemDuzenlemeEkrani() {
       note: split.note,
     })),
     installment: plan ? { count: plan.count, interestMinor: plan.interestMinor } : null,
+    cashbackMinor: cashback?.amountMinor ?? null,
   };
 
   return (

@@ -11,6 +11,7 @@ import { validateSplits } from '../../domain/splits';
 import type { AppDatabase } from '../client';
 import {
   accounts,
+  categories,
   installmentItems,
   installmentPlans,
   transactionSplits,
@@ -18,6 +19,9 @@ import {
   type Transaction,
 } from '../schema';
 import { newId } from '../uuid';
+
+export const CASHBACK_CATEGORY_NAME = 'Nakit iade';
+const CASHBACK_CATEGORY_ICON = '💸';
 
 const splitSchema = z.object({
   categoryId: z.string().nullable().optional(),
@@ -54,6 +58,11 @@ export const transactionInputSchema = z
       .optional(),
     splits: z.array(splitSchema).nullable().optional(),
     installment: installmentUpdateSchema,
+    /**
+     * İsteğe bağlı nakit iade (cashback) tutarı. Giderde ayrı bir gelir işlemi
+     * oluşturur. Güncellemede undefined = dokunma, null = iadeyi kaldır.
+     */
+    cashbackMinor: z.number().int().positive().nullable().optional(),
   })
   .superRefine((value, context) => {
     if (value.type === 'transfer') {
@@ -71,6 +80,13 @@ export const transactionInputSchema = z
     }
     if (value.installment && value.type !== 'expense') {
       context.addIssue({ code: 'custom', message: 'Taksitli işlem yalnızca gider olabilir' });
+    }
+    if (value.cashbackMinor != null) {
+      if (value.type !== 'expense') {
+        context.addIssue({ code: 'custom', message: 'Nakit iade yalnızca gider işleminde kullanılabilir' });
+      } else if (value.cashbackMinor > value.amountMinor) {
+        context.addIssue({ code: 'custom', message: 'Nakit iade tutarı giderden büyük olamaz' });
+      }
     }
   });
 
@@ -110,6 +126,90 @@ async function getInstallmentStatementDay(db: AppDatabase, accountId: string): P
     throw new Error(`Taksitli işlem için "${account.name}" hesabının kesim günü tanımlı olmalıdır`);
   }
   return account.statementDay;
+}
+
+/** Nakit iade kategorisini bulur; yoksa bir kez oluşturur (mevcut kurulumlar dahil). */
+async function ensureCashbackCategory(db: AppDatabase): Promise<string> {
+  const [existing] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(
+      and(
+        eq(categories.name, CASHBACK_CATEGORY_NAME),
+        eq(categories.kind, 'income'),
+        isNull(categories.deletedAt),
+      ),
+    );
+  if (existing) return existing.id;
+
+  const id = newId();
+  await db.insert(categories).values({
+    id,
+    name: CASHBACK_CATEGORY_NAME,
+    kind: 'income',
+    icon: CASHBACK_CATEGORY_ICON,
+  });
+  return id;
+}
+
+type CashbackParent = { id: string; accountId: string; date: Date };
+
+/**
+ * Gider işlemine bağlı nakit iade gelirini senkronlar. `undefined` dokunmama,
+ * `null` kaldırma, pozitif sayı ise ekleme/güncelleme anlamına gelir. Tarih ve
+ * hesap ana işlemle birlikte taşınır.
+ */
+async function syncCashback(
+  db: AppDatabase,
+  parent: CashbackParent,
+  intent: number | null | undefined,
+  now: Date,
+  categoryId: string | null,
+): Promise<void> {
+  if (intent === undefined) return;
+
+  const [existing] = await db
+    .select()
+    .from(transactions)
+    .where(
+      and(eq(transactions.parentTransactionId, parent.id), isNull(transactions.deletedAt)),
+    );
+
+  if (intent != null && intent > 0) {
+    if (existing) {
+      await db
+        .update(transactions)
+        .set({
+          accountId: parent.accountId,
+          date: parent.date,
+          amountMinor: intent,
+          categoryId: categoryId ?? existing.categoryId,
+          updatedAt: now,
+        })
+        .where(eq(transactions.id, existing.id));
+      return;
+    }
+
+    await db.insert(transactions).values({
+      id: newId(),
+      type: 'income',
+      accountId: parent.accountId,
+      toAccountId: null,
+      amountMinor: intent,
+      categoryId,
+      date: parent.date,
+      note: null,
+      parentTransactionId: parent.id,
+    });
+    return;
+  }
+
+  if (existing) {
+    await db
+      .update(transactions)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(transactions.id, existing.id));
+  }
 }
 
 /**
@@ -187,6 +287,16 @@ export async function createTransaction(
         .set({ installmentPlanId: planId })
         .where(eq(transactions.id, id));
     }
+
+    if (values.type === 'expense' && values.cashbackMinor != null) {
+      await syncCashback(
+        db,
+        { id, accountId: values.accountId, date },
+        values.cashbackMinor,
+        date,
+        await ensureCashbackCategory(db),
+      );
+    }
   });
 
   const [created] = await db.select().from(transactions).where(eq(transactions.id, id));
@@ -259,6 +369,18 @@ export async function updateTransaction(
         })),
       );
       assertSplitTotal(db.$client, id);
+    }
+
+    // Nakit iade ana giderle birlikte taşınır; taksit erken dönüşlerinden önce yapılır.
+    const cashbackIntent = values.type === 'expense' ? values.cashbackMinor : null;
+    if (cashbackIntent !== undefined) {
+      await syncCashback(
+        db,
+        { id, accountId: values.accountId, date },
+        cashbackIntent,
+        now,
+        cashbackIntent != null ? await ensureCashbackCategory(db) : null,
+      );
     }
 
     const oldPlanId = current.installmentPlanId;
@@ -364,27 +486,49 @@ export type TransactionForEdit = {
   transaction: Transaction;
   splits: Array<typeof transactionSplits.$inferSelect>;
   plan: typeof installmentPlans.$inferSelect | null;
+  /** Gidere bağlı aktif nakit iade geliri; yoksa null. */
+  cashback: Transaction | null;
 };
 
 /**
- * Düzenleme formunun ilk değerlerini tek çağrıda verir. Live query'lerin boş
- * ilk sonucuyla formun yanlış mount edilmesini önler; silinmiş alt kayıtlar
- * ve plan dışarıda bırakılır.
+ * Düzenleme formunun ilk değerlerini tek çağrıda verir. Nakit iade satırından
+ * gelindiyse asıl gider formu açılır. Live query'lerin boş ilk sonucuyla formun
+ * yanlış mount edilmesini önler; silinmiş alt kayıtlar ve plan dışarıda bırakılır.
  */
 export async function loadTransactionForEdit(
   db: AppDatabase,
   id: string,
 ): Promise<TransactionForEdit | null> {
-  const [transaction] = await db
+  const [found] = await db
     .select()
     .from(transactions)
     .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
-  if (!transaction) return null;
+  if (!found) return null;
+
+  // Nakit iade kendi başına düzenlenmez; bağlı giderin formu açılır.
+  let transaction = found;
+  if (found.parentTransactionId) {
+    const [parent] = await db
+      .select()
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.id, found.parentTransactionId),
+          isNull(transactions.deletedAt),
+        ),
+      );
+    if (parent) transaction = parent;
+  }
 
   const splits = await db
     .select()
     .from(transactionSplits)
-    .where(and(eq(transactionSplits.transactionId, id), isNull(transactionSplits.deletedAt)));
+    .where(
+      and(
+        eq(transactionSplits.transactionId, transaction.id),
+        isNull(transactionSplits.deletedAt),
+      ),
+    );
 
   const plan = transaction.installmentPlanId
     ? (
@@ -400,7 +544,22 @@ export async function loadTransactionForEdit(
       )[0] ?? null
     : null;
 
-  return { transaction, splits, plan };
+  const cashback =
+    transaction.type === 'expense'
+      ? (
+          await db
+            .select()
+            .from(transactions)
+            .where(
+              and(
+                eq(transactions.parentTransactionId, transaction.id),
+                isNull(transactions.deletedAt),
+              ),
+            )
+        )[0] ?? null
+      : null;
+
+  return { transaction, splits, plan, cashback };
 }
 
 /**
@@ -533,6 +692,13 @@ export async function softDeleteTransaction(
       .update(transactions)
       .set({ deletedAt: today })
       .where(and(eq(transactions.id, id), isNull(transactions.deletedAt)));
+    // Giderle birlikte silinen nakit iade aynı damgayı taşır; böylece birlikte geri gelir.
+    await db
+      .update(transactions)
+      .set({ deletedAt: today, updatedAt: today })
+      .where(
+        and(eq(transactions.parentTransactionId, id), isNull(transactions.deletedAt)),
+      );
   });
 }
 
@@ -550,6 +716,16 @@ export async function restoreTransaction(
     if (!transaction) throw new Error('İşlem bulunamadı');
     if (!transaction.deletedAt) throw new Error('İşlem silinmiş değil');
 
+    if (transaction.parentTransactionId) {
+      const [parent] = await db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.id, transaction.parentTransactionId));
+      if (!parent || parent.deletedAt) throw new Error('Önce gideri geri alın.');
+    }
+
+    const deletedAt = new Date(transaction.deletedAt);
+
     const [account] = await db
       .select({ id: accounts.id, deletedAt: accounts.deletedAt })
       .from(accounts)
@@ -560,6 +736,17 @@ export async function restoreTransaction(
       .update(transactions)
       .set({ deletedAt: null, updatedAt: now })
       .where(eq(transactions.id, id));
+
+    // Giderle aynı silme damgasını taşıyan nakit iade birlikte geri gelir.
+    await db
+      .update(transactions)
+      .set({ deletedAt: null, updatedAt: now })
+      .where(
+        and(
+          eq(transactions.parentTransactionId, id),
+          eq(transactions.deletedAt, deletedAt),
+        ),
+      );
 
     if (transaction.installmentPlanId) {
       await db
@@ -589,11 +776,20 @@ export async function purgeTransactionRows(
 ): Promise<void> {
   if (ids.length === 0) return;
 
+  // Bağlı nakit iade gelirleri de fiziksel olarak kalksın (tek seviye yeterli).
+  const childIds = (
+    await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(inArray(transactions.parentTransactionId, [...ids]))
+  ).map((row) => row.id);
+  const allIds = [...new Set([...ids, ...childIds])];
+
   const planIds = (
     await db
       .select({ planId: transactions.installmentPlanId })
       .from(transactions)
-      .where(inArray(transactions.id, [...ids]))
+      .where(inArray(transactions.id, allIds))
   )
     .map((row) => row.planId)
     .filter((planId): planId is string => planId != null);
@@ -602,8 +798,8 @@ export async function purgeTransactionRows(
     await db.delete(installmentItems).where(inArray(installmentItems.planId, planIds));
     await db.delete(installmentPlans).where(inArray(installmentPlans.id, planIds));
   }
-  await db.delete(transactionSplits).where(inArray(transactionSplits.transactionId, [...ids]));
-  await db.delete(transactions).where(inArray(transactions.id, [...ids]));
+  await db.delete(transactionSplits).where(inArray(transactionSplits.transactionId, allIds));
+  await db.delete(transactions).where(inArray(transactions.id, allIds));
 }
 
 /** Zaten yumuşak silinmiş tek işlemi split ve taksit kayıtlarıyla birlikte siler. */

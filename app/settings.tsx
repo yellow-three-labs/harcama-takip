@@ -188,6 +188,7 @@ export default function AyarlarEkrani() {
             note: row.note,
             debtKind: row.debtKind ?? null,
             installmentPlanId: row.installmentPlanId,
+            parentTransactionId: row.parentTransactionId ?? null,
             currency: row.currency,
             createdAt: toDate(row.createdAt),
             updatedAt: toDate(row.updatedAt),

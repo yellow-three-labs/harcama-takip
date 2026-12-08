@@ -16,6 +16,7 @@ export const DEFAULT_CATEGORIES = [
   { name: 'Diğer', kind: 'expense', icon: '📦' },
   { name: 'Maaş', kind: 'income', icon: '💼' },
   { name: 'Ek Gelir', kind: 'income', icon: '💡' },
+  { name: 'Nakit iade', kind: 'income', icon: '💸' },
   { name: 'Diğer', kind: 'income', icon: '📦' },
 ] as const;
 
