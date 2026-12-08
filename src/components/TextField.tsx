@@ -1,4 +1,4 @@
-import { forwardRef, useMemo } from 'react';
+import { forwardRef, useMemo, useRef } from 'react';
 import { View, Text, TextInput } from 'react-native';
 import { useTheme } from '@/src/theme';
 import { useKeyboardScroll } from './KeyboardAwareScrollView';
@@ -37,7 +37,8 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
   autoCorrect,
 }, ref) {
   const { theme } = useTheme();
-  const scrollToInput = useKeyboardScroll();
+  const keyboardScroll = useKeyboardScroll();
+  const focused = useRef(false);
 
   const styles = useMemo(
     () => ({
@@ -92,7 +93,24 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           autoFocus={autoFocus}
           autoCapitalize={autoCapitalize}
           autoCorrect={autoCorrect}
-          onFocus={scrollToInput ?? undefined}
+          onFocus={
+            keyboardScroll
+              ? (event) => {
+                  focused.current = true;
+                  keyboardScroll.onFocus(event);
+                }
+              : undefined
+          }
+          onBlur={() => {
+            focused.current = false;
+          }}
+          onContentSizeChange={
+            multiline && keyboardScroll
+              ? () => {
+                  if (focused.current) keyboardScroll.scrollToCurrentTarget();
+                }
+              : undefined
+          }
         />
         {rightIcon ? <View style={[styles.rightIconContainer as any]}>{rightIcon}</View> : null}
       </View>
