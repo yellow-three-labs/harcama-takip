@@ -10,16 +10,20 @@ export interface NetWorthAccount {
 export interface NetWorth {
   assetsMinor: number;
   cardDebtMinor: number;
+  receivableMinor: number;
+  payableMinor: number;
   netMinor: number;
 }
 
 /**
  * Aktif para hesaplarının net durumunu hesaplar. Kişi hesapları yok sayılır.
  * Kredi kartı bakiyesi negatifse borç (pozitif sayı), pozitifse varlığa eklenir.
+ * Alacak/borç (kişiler) debts ile eklenir; hesap döngüsünde kişi çift sayılmaz.
  */
 export function computeNetWorth(
   accounts: readonly NetWorthAccount[],
   entries: readonly BalanceEntry[],
+  debts?: { receivableMinor: number; payableMinor: number },
 ): NetWorth {
   let assetsMinor = 0;
   let cardDebtMinor = 0;
@@ -39,9 +43,14 @@ export function computeNetWorth(
     }
   }
 
+  const receivableMinor = debts?.receivableMinor ?? 0;
+  const payableMinor = debts?.payableMinor ?? 0;
+
   return {
     assetsMinor,
     cardDebtMinor,
-    netMinor: assetsMinor - cardDebtMinor,
+    receivableMinor,
+    payableMinor,
+    netMinor: assetsMinor - cardDebtMinor + receivableMinor - payableMinor,
   };
 }
