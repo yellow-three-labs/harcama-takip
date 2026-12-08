@@ -44,6 +44,10 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress, la
         fontSize: 12,
         color: theme.colors.textMuted as string,
       },
+      subtitleContainer: {
+        marginTop: 2,
+        gap: 2,
+      },
       rightValue: {
         marginLeft: 8,
         flexDirection: 'row' as const,
@@ -60,7 +64,13 @@ export function ListRow({ title, subtitle, value, left, onPress, onLongPress, la
         {left}
         <View style={{ flexShrink: 1 }}>
           <Text style={[styles.titleText as any]}>{title}</Text>
-          {subtitle && <Text style={[styles.subtitleText as any]}>{subtitle}</Text>}
+          {subtitle ? (
+            typeof subtitle === 'string' || typeof subtitle === 'number' ? (
+              <Text style={[styles.subtitleText as any]}>{subtitle}</Text>
+            ) : (
+              <View style={[styles.subtitleContainer as any]}>{subtitle}</View>
+            )
+          ) : null}
         </View>
       </View>
       {value ? (
