@@ -91,7 +91,7 @@ export default function TransactionForm({
   const db = useDatabase();
   const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
   const [amountText, setAmountText] = useState(
-    initial ? sanitizeAmountInput(formatTRYInput(initial.amountMinor)) : '',
+    initial && initial.amountMinor > 0 ? sanitizeAmountInput(formatTRYInput(initial.amountMinor)) : '',
   );
   const [accountId, setAccountId] = useState<string | null>(initial?.accountId ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(initial?.toAccountId ?? null);

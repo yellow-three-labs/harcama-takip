@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isNull } from 'drizzle-orm';
-import { format } from 'date-fns';
+import { addDays, format, startOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useNavigation, useRouter } from 'expo-router';
 import { useLayoutEffect, useMemo } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,7 +21,7 @@ import { MoneyText } from '@/src/components/MoneyText';
 import { SectionHeader } from '@/src/components/SectionHeader';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
 import { activeMoneyAccountsQuery } from '@/src/db/repositories/accounts';
-import { installmentItems, transactions } from '@/src/db/schema';
+import { installmentItems, recurringRules, transactions } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { summarizeDebts } from '@/src/domain/debts';
 import { formatTRY } from '@/src/domain/money';
@@ -30,6 +31,8 @@ import CardStatementLines from '@/src/features/cards/CardStatementLines';
 import { useCardStatements } from '@/src/features/cards/useCardStatements';
 import { useRefundEntries } from '@/src/features/transactions/useRefundEntries';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { skipPending } from '@/src/db/repositories/recurring';
+import { toUserMessage } from '@/src/lib/errors';
 import { useTheme } from '@/src/theme';
 
 const ACCOUNT_ICONS = {
@@ -68,6 +71,10 @@ export default function OzetEkrani() {
     db.select().from(installmentItems).where(isNull(installmentItems.deletedAt)),
     [db],
   );
+  const { data: ruleRows } = useLiveQuery(
+    db.select().from(recurringRules).where(isNull(recurringRules.deletedAt)),
+    [db],
+  );
 
   const entries = transactionRows ?? [];
   const refundEntries = useRefundEntries();
@@ -83,6 +90,24 @@ export default function OzetEkrani() {
     () => format(new Date(), 'MMMM yyyy', { locale: tr }),
     []
   );
+
+  const rules = ruleRows ?? [];
+  const today = startOfDay(new Date());
+  const in7 = addDays(today, 7);
+  const pending = rules.filter(
+    (r) =>
+      r.frequency != null &&
+      r.amountMinor == null &&
+      !r.paused &&
+      r.nextDueDate &&
+      startOfDay(new Date(r.nextDueDate)).getTime() <= today.getTime(),
+  );
+  const upcoming = rules.filter((r) => {
+    if (!r.frequency || r.paused || !r.nextDueDate) return false;
+    const due = startOfDay(new Date(r.nextDueDate));
+    return due.getTime() > today.getTime() && due.getTime() <= in7.getTime();
+  });
+  const accountNameById = new Map(activeAccounts.map((a) => [a.id, a.name]));
 
   if (activeAccounts.length === 0) {
     return (
@@ -137,6 +162,71 @@ export default function OzetEkrani() {
             </View>
           ) : null}
         </Card>
+
+        {/* Bekleyen ödemeler */}
+        {pending.length > 0 ? (
+          <Card>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Bekleyen ödemeler</Text>
+            {pending.map((rule, index) => {
+              const due = rule.nextDueDate ? new Date(rule.nextDueDate) : null;
+              return (
+                <View key={rule.id} style={[styles.pendingRow, index < pending.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.pendingName, { color: theme.colors.text }]}>{rule.name}</Text>
+                    <Text style={[styles.pendingMeta, { color: theme.colors.textMuted }]}>
+                      {(accountNameById.get(rule.accountId) ?? 'Hesap')}{due ? ` · ${format(due, 'd MMM yyyy', { locale: tr })}` : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.pendingActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push({ pathname: '/transaction/new', params: { ruleId: rule.id } })}
+                      style={[styles.smallBtn, { backgroundColor: theme.colors.primarySoft }]}>
+                      <Text style={[styles.smallBtnText, { color: theme.colors.primary }]}>Gir</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        Alert.alert('Dönem atlansın mı?', `"${rule.name}" için bu dönem atlanacak.`, [
+                          { text: 'Vazgeç', style: 'cancel' },
+                          {
+                            text: 'Atla',
+                            style: 'destructive',
+                            onPress: () => {
+                              void skipPending(db, rule.id).catch((e: unknown) =>
+                                Alert.alert('İşlem başarısız', toUserMessage(e)),
+                              );
+                            },
+                          },
+                        ]);
+                      }}
+                      style={[styles.smallBtn, { backgroundColor: theme.colors.expenseSoft }]}>
+                      <Text style={[styles.smallBtnText, { color: theme.colors.expense }]}>Atla</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+        ) : null}
+
+        {/* Yaklaşan */}
+        {upcoming.length > 0 ? (
+          <Card>
+            <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Yaklaşan</Text>
+            {upcoming.map((rule, index) => {
+              const due = rule.nextDueDate ? new Date(rule.nextDueDate) : null;
+              return (
+                <View key={rule.id} style={[styles.upcomingRow, index < upcoming.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.border }]}>
+                  <Text style={[styles.pendingName, { color: theme.colors.text, flex: 1 }]} numberOfLines={1}>{rule.name}</Text>
+                  <Text style={[styles.pendingMeta, { color: theme.colors.textMuted }]}>
+                    {due ? format(due, 'd MMM', { locale: tr }) : ''}{rule.amountMinor != null ? ` · ${formatTRY(rule.amountMinor)}` : ''}
+                  </Text>
+                </View>
+              );
+            })}
+          </Card>
+        ) : null}
 
         {/* Gelir / Gider yan yana */}
         <View style={styles.incomeExpenseRow}>
@@ -236,4 +326,12 @@ const styles = StyleSheet.create({
   gear: { padding: 8 },
   pressed: { opacity: 0.6 },
   empty: { fontSize: 14, fontStyle: 'italic', textAlign: 'center', paddingVertical: 8 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: 8 },
+  pendingRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 8 },
+  pendingName: { fontSize: 15, fontWeight: '600' },
+  pendingMeta: { fontSize: 12, marginTop: 2 },
+  pendingActions: { flexDirection: 'row', gap: 8 },
+  smallBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  smallBtnText: { fontSize: 13, fontWeight: '700' },
+  upcomingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, gap: 8 },
 });

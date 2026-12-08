@@ -204,6 +204,7 @@ export default function IslemlerEkrani() {
                           ? ` · ${plan.count} taksit`
                           : ''}
                         {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
+                        {transaction.recurringRuleId ? ' · Tekrarlayan' : ''}
                       </Text>
                       {transaction.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{transaction.note}</Text> : null}
                     </>

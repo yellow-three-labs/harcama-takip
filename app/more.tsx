@@ -45,6 +45,11 @@ export default function DahaFazlaEkrani() {
             onPress={() => router.push('/debts')}
           />
           <ListRow
+            left={<Ionicons name="repeat-outline" size={24} color={theme.colors.primary} />}
+            title="Tekrarlayan işlemler ve şablonlar"
+            onPress={() => router.push('/recurring')}
+          />
+          <ListRow
             left={<Ionicons name="pricetags-outline" size={24} color={theme.colors.primary} />}
             title="Kategoriler"
             onPress={() => router.push('/categories')}

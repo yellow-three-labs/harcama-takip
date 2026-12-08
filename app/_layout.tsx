@@ -2,13 +2,15 @@ import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import migrations from '@/drizzle/migrations';
 import AppButton from '@/src/components/AppButton';
 import { ThemeProvider, useTheme } from '@/src/theme';
 import { getDatabase, type AppDatabase } from '@/src/db/client';
 import { seedCategories, seedDefaultAccount } from '@/src/db/seed';
+import { processDueRules } from '@/src/db/repositories/recurring';
+import { toUserMessage } from '@/src/lib/errors';
 import { DatabaseContext } from '@/src/features/bootstrap/DatabaseContext';
 import { useBiometricGate } from '@/src/features/bootstrap/useBiometricGate';
 
@@ -52,9 +54,28 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
     if (!success) return;
     void seedCategories(db)
       .then(() => seedDefaultAccount(db))
+      .then(async () => {
+        try {
+          await processDueRules(db, new Date());
+        } catch (cause) {
+          console.warn('Tekrarlayan kurallar işlenemedi:', toUserMessage(cause));
+        }
+      })
       .then(() => setSeeded(true))
       .catch((cause: unknown) => setSeedError(cause instanceof Error ? cause : new Error(String(cause))));
   }, [db, success]);
+
+  useEffect(() => {
+    if (!seeded) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void processDueRules(db, new Date()).catch((cause: unknown) => {
+          console.warn('Tekrarlayan kurallar işlenemedi:', toUserMessage(cause));
+        });
+      }
+    });
+    return () => sub.remove();
+  }, [db, seeded]);
 
   if (migrationError) return <Mesaj>Migration hatası: {migrationError.message}</Mesaj>;
   if (seedError) return <Mesaj>Varsayılan veriler yüklenemedi: {seedError.message}</Mesaj>;
@@ -96,6 +117,9 @@ function HazirUygulama({ db }: { db: AppDatabase }) {
         <Stack.Screen name="settings" options={{ title: 'Ayarlar' }} />
         <Stack.Screen name="trash" options={{ title: 'Silinenler' }} />
         <Stack.Screen name="categories" options={{ title: 'Kategoriler' }} />
+        <Stack.Screen name="recurring/index" options={{ title: 'Tekrarlayanlar ve şablonlar' }} />
+        <Stack.Screen name="recurring/new" options={{ title: 'Yeni kural', presentation: 'modal' }} />
+        <Stack.Screen name="recurring/[id]" options={{ title: 'Kuralı düzenle', presentation: 'modal' }} />
       </Stack>
     </DatabaseContext.Provider>
   );
