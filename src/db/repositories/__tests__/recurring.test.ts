@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 
-import { accounts as accountsTable, recurringRules, transactions as transactionsTable } from '../../schema';
+import { accounts as accountsTable, recurringRules, transactionSplits, transactions as transactionsTable } from '../../schema';
 import { createAccount } from '../accounts';
 import {
   confirmPending,
@@ -8,6 +8,7 @@ import {
   pendingRules,
   processDueRules,
   skipPending,
+  updateRule,
 } from '../recurring';
 import { createTestDatabase } from '../testing/inMemoryDb';
 
@@ -166,7 +167,13 @@ describe('confirmPending / skipPending', () => {
       note: 'Sayaç',
     });
 
-    const tx = await confirmPending(db, rule.id, d('2026-03-05'), { amountMinor: 43210 });
+    const tx = await confirmPending(db, rule.id, {
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: 43210,
+      date: d('2026-03-05'),
+      note: 'Sayaç',
+    });
     expect(tx.amountMinor).toBe(43210);
     expect(tx.accountId).toBe(account.id);
     expect(tx.recurringRuleId).toBe(rule.id);
@@ -196,5 +203,146 @@ describe('confirmPending / skipPending', () => {
 
     const [fresh] = await db.select().from(recurringRules).where(eq(recurringRules.id, rule.id));
     expect(fresh.nextDueDate).toEqual(d('2026-04-05'));
+  });
+
+  it('nakit iadeli onay gider ve bağlı iadeyi oluşturur, kural ilerler', async () => {
+    const { db, account } = await setup();
+    const rule = await createRule(db, {
+      name: 'Doğalgaz',
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: null,
+      frequency: 'monthly',
+      dayOfMonth: 10,
+      nextDueDate: d('2026-03-10'),
+    });
+
+    const tx = await confirmPending(db, rule.id, {
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: 50000,
+      date: d('2026-03-10'),
+      note: 'Fatura',
+      cashbackMinor: 2500,
+    });
+
+    expect(tx.amountMinor).toBe(50000);
+    expect(tx.recurringRuleId).toBe(rule.id);
+
+    const all = await db.select().from(transactionsTable);
+    const expense = all.find((row) => row.type === 'expense' && row.parentTransactionId == null);
+    const cashback = all.find((row) => row.type === 'income' && row.parentTransactionId === tx.id);
+    expect(expense?.id).toBe(tx.id);
+    expect(cashback).toBeTruthy();
+    expect(cashback?.amountMinor).toBe(2500);
+    expect(cashback?.accountId).toBe(account.id);
+    expect(cashback?.date).toEqual(d('2026-03-10'));
+    expect(cashback?.recurringRuleId).toBeNull();
+
+    const [fresh] = await db.select().from(recurringRules).where(eq(recurringRules.id, rule.id));
+    expect(fresh.nextDueDate).toEqual(d('2026-04-10'));
+  });
+
+  it('bölünmüş onay alt kalemleri yazar', async () => {
+    const { db, account } = await setup();
+    const rule = await createRule(db, {
+      name: 'Market',
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: null,
+      frequency: 'monthly',
+      dayOfMonth: 1,
+      nextDueDate: d('2026-03-01'),
+    });
+
+    const tx = await confirmPending(db, rule.id, {
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: 10000,
+      date: d('2026-03-01'),
+      splits: [
+        { categoryId: null, amountMinor: 6000, note: 'Gıda' },
+        { categoryId: null, amountMinor: 4000, note: 'Temizlik' },
+      ],
+    });
+
+    const splits = await db
+      .select()
+      .from(transactionSplits)
+      .where(eq(transactionSplits.transactionId, tx.id));
+    expect(splits).toHaveLength(2);
+    expect(splits.map((s) => s.amountMinor).sort((a, b) => a - b)).toEqual([4000, 6000]);
+  });
+
+  it('onay hatası (iade > tutar) kuralı ilerletmez ve işlem oluşturmaz', async () => {
+    const { db, account } = await setup();
+    const rule = await createRule(db, {
+      name: 'Doğalgaz',
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: null,
+      frequency: 'monthly',
+      dayOfMonth: 10,
+      nextDueDate: d('2026-03-10'),
+    });
+
+    await expect(
+      confirmPending(db, rule.id, {
+        type: 'expense',
+        accountId: account.id,
+        amountMinor: 5000,
+        date: d('2026-03-10'),
+        cashbackMinor: 9999,
+      }),
+    ).rejects.toThrow();
+
+    const txs = await db.select().from(transactionsTable).where(eq(transactionsTable.recurringRuleId, rule.id));
+    expect(txs).toHaveLength(0);
+    const [fresh] = await db.select().from(recurringRules).where(eq(recurringRules.id, rule.id));
+    expect(fresh.nextDueDate).toEqual(d('2026-03-10'));
+  });
+});
+
+describe('updateRule pause/resume', () => {
+  it('duraklatılan kural açılınca geçmiş dönemler üretilmez, vade bugünden sonraki ilk güne atlar', async () => {
+    const { db, account } = await setup();
+    const rule = await createRule(db, {
+      name: 'Kira',
+      type: 'expense',
+      accountId: account.id,
+      amountMinor: 100000,
+      frequency: 'monthly',
+      dayOfMonth: 15,
+      nextDueDate: d('2026-01-15'),
+      paused: true,
+    });
+
+    const updated = await updateRule(
+      db,
+      rule.id,
+      {
+        name: 'Kira',
+        type: 'expense',
+        accountId: account.id,
+        amountMinor: 100000,
+        frequency: 'monthly',
+        dayOfMonth: 15,
+        nextDueDate: d('2026-01-15'),
+        paused: false,
+      },
+      d('2026-04-10'),
+    );
+
+    expect(updated.paused).toBe(false);
+    expect(updated.nextDueDate).toEqual(d('2026-04-15'));
+
+    const created = await processDueRules(db, d('2026-04-10'));
+    expect(created).toBe(0);
+
+    const createdLater = await processDueRules(db, d('2026-04-20'));
+    expect(createdLater).toBe(1);
+    const txs = await db.select().from(transactionsTable).where(eq(transactionsTable.recurringRuleId, rule.id));
+    expect(txs).toHaveLength(1);
+    expect(txs[0].date).toEqual(d('2026-04-15'));
   });
 });

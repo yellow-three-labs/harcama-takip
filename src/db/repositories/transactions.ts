@@ -215,14 +215,16 @@ async function syncCashback(
 }
 
 /**
- * Taksitli/split'li işlem tek SQLite transaction'ında yazılır; biri başarısız olursa hiçbiri kalmaz.
+ * İşlemi (split/taksit/nakit iade dahil) zaten açık bir transaction içinde yazar.
+ * Kendi transaction'ını AÇMAZ; çağıran yönetir. @internal
  */
-export async function createTransaction(
+export async function insertTransactionInTx(
   db: AppDatabase,
   input: TransactionInput,
-): Promise<Transaction> {
+  options?: { id?: string },
+): Promise<string> {
   const values = transactionInputSchema.parse(input);
-  const id = newId();
+  const id = options?.id ?? newId();
   const date = values.date ?? new Date();
   const schedule: InstallmentItem[] | null = values.installment
     ? buildInstallmentSchedule({
@@ -234,75 +236,88 @@ export async function createTransaction(
       })
     : null;
 
-  await db.$client.withTransactionAsync(async () => {
-    await db.insert(transactions).values({
-      id,
-      type: values.type,
-      accountId: values.accountId,
-      toAccountId: values.toAccountId ?? null,
-      amountMinor: values.amountMinor,
-      categoryId: values.categoryId ?? null,
-      date,
-      note: values.note ?? null,
-      debtKind: values.debtKind ?? null,
-      recurringRuleId: values.recurringRuleId ?? null,
-    });
-
-    if (values.splits?.length) {
-      validateSplits(
-        values.amountMinor,
-        values.splits.map((split) => ({ amountMinor: split.amountMinor })),
-      );
-      await db.insert(transactionSplits).values(
-        values.splits.map((split) => ({
-          id: newId(),
-          transactionId: id,
-          categoryId: split.categoryId ?? null,
-          amountMinor: split.amountMinor,
-          note: split.note ?? null,
-        })),
-      );
-      assertSplitTotal(db.$client, id);
-    }
-
-    if (values.installment && schedule) {
-      const planId = newId();
-      await db.insert(installmentPlans).values({
-        id: planId,
-        accountId: values.accountId,
-        totalMinor: values.amountMinor,
-        count: values.installment.count,
-        interestMinor: values.installment.interestMinor,
-        firstStatementDate: schedule[0].statementDate,
-      });
-      await db.insert(installmentItems).values(
-        schedule.map((item) => ({
-          id: newId(),
-          planId,
-          seq: item.seq,
-          amountMinor: item.amountMinor,
-          interestMinor: item.interestMinor,
-          statementDate: item.statementDate,
-        })),
-      );
-      await db
-        .update(transactions)
-        .set({ installmentPlanId: planId })
-        .where(eq(transactions.id, id));
-    }
-
-    if (values.type === 'expense' && values.cashbackMinor != null) {
-      await syncCashback(
-        db,
-        { id, accountId: values.accountId, date },
-        values.cashbackMinor,
-        date,
-        await ensureCashbackCategory(db),
-      );
-    }
+  await db.insert(transactions).values({
+    id,
+    type: values.type,
+    accountId: values.accountId,
+    toAccountId: values.toAccountId ?? null,
+    amountMinor: values.amountMinor,
+    categoryId: values.categoryId ?? null,
+    date,
+    note: values.note ?? null,
+    debtKind: values.debtKind ?? null,
+    recurringRuleId: values.recurringRuleId ?? null,
   });
 
-  const [created] = await db.select().from(transactions).where(eq(transactions.id, id));
+  if (values.splits?.length) {
+    validateSplits(
+      values.amountMinor,
+      values.splits.map((split) => ({ amountMinor: split.amountMinor })),
+    );
+    await db.insert(transactionSplits).values(
+      values.splits.map((split) => ({
+        id: newId(),
+        transactionId: id,
+        categoryId: split.categoryId ?? null,
+        amountMinor: split.amountMinor,
+        note: split.note ?? null,
+      })),
+    );
+    assertSplitTotal(db.$client, id);
+  }
+
+  if (values.installment && schedule) {
+    const planId = newId();
+    await db.insert(installmentPlans).values({
+      id: planId,
+      accountId: values.accountId,
+      totalMinor: values.amountMinor,
+      count: values.installment.count,
+      interestMinor: values.installment.interestMinor,
+      firstStatementDate: schedule[0].statementDate,
+    });
+    await db.insert(installmentItems).values(
+      schedule.map((item) => ({
+        id: newId(),
+        planId,
+        seq: item.seq,
+        amountMinor: item.amountMinor,
+        interestMinor: item.interestMinor,
+        statementDate: item.statementDate,
+      })),
+    );
+    await db
+      .update(transactions)
+      .set({ installmentPlanId: planId })
+      .where(eq(transactions.id, id));
+  }
+
+  if (values.type === 'expense' && values.cashbackMinor != null) {
+    await syncCashback(
+      db,
+      { id, accountId: values.accountId, date },
+      values.cashbackMinor,
+      date,
+      await ensureCashbackCategory(db),
+    );
+  }
+
+  return id;
+}
+
+/**
+ * Taksitli/split'li işlem tek SQLite transaction'ında yazılır; biri başarısız olursa hiçbiri kalmaz.
+ */
+export async function createTransaction(
+  db: AppDatabase,
+  input: TransactionInput,
+): Promise<Transaction> {
+  let createdId = '';
+  await db.$client.withTransactionAsync(async () => {
+    createdId = await insertTransactionInTx(db, input);
+  });
+
+  const [created] = await db.select().from(transactions).where(eq(transactions.id, createdId));
   return created;
 }
 

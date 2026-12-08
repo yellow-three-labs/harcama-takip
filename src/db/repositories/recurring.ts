@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, lte } from 'drizzle-orm';
+import { startOfDay } from 'date-fns';
 import { z } from 'zod';
 
 import { dueOccurrences, firstOccurrence, nextOccurrence } from '../../domain/recurring';
@@ -6,6 +7,7 @@ import { toUserMessage } from '../../lib/errors';
 import type { AppDatabase } from '../client';
 import { accounts, recurringRules, transactions, type RecurringRule, type Transaction } from '../schema';
 import { newId } from '../uuid';
+import { insertTransactionInTx, type TransactionInput } from './transactions';
 
 const baseRuleSchema = z
   .object({
@@ -115,6 +117,7 @@ export async function updateRule(
   db: AppDatabase,
   id: string,
   input: RecurringRuleInput,
+  now: Date = new Date(),
 ): Promise<RecurringRule> {
   const [current] = await db
     .select()
@@ -133,15 +136,32 @@ export async function updateRule(
     current.monthOfYear !== values.monthOfYear ||
     (current.nextDueDate?.getTime() ?? null) !== (values.nextDueDate?.getTime() ?? null);
 
-  const nextDueDate = values.frequency == null
+  let nextDueDate = values.frequency == null
     ? null
     : scheduleChanged || current.nextDueDate == null
       ? values.nextDueDate
       : current.nextDueDate;
 
+  // Duraklatılan kural açılırken geçmiş vade varsa bugünden itibaren ilk vadeye atla;
+  // böylece duraklatma dönemleri geriye dönük toplu oluşturulmaz.
+  if (current.paused && !values.paused && nextDueDate != null && values.frequency != null) {
+    const todayStart = startOfDay(now);
+    if (startOfDay(nextDueDate).getTime() < todayStart.getTime()) {
+      nextDueDate = firstOccurrence(
+        {
+          frequency: values.frequency,
+          dayOfMonth: values.dayOfMonth,
+          weekday: values.weekday,
+          monthOfYear: values.monthOfYear,
+        },
+        todayStart,
+      );
+    }
+  }
+
   const [updated] = await db
     .update(recurringRules)
-    .set({ ...values, nextDueDate, updatedAt: new Date() })
+    .set({ ...values, nextDueDate, updatedAt: now })
     .where(eq(recurringRules.id, id))
     .returning();
   return updated;
@@ -257,28 +277,17 @@ export async function pendingRules(db: AppDatabase, now: Date = new Date()): Pro
   return rows.filter((r) => isVariableScheduled(r) && r.nextDueDate != null);
 }
 
-export type ConfirmPendingInput = {
-  amountMinor: number;
-  accountId?: string;
-  toAccountId?: string | null;
-  categoryId?: string | null;
-  note?: string | null;
-  date?: Date;
-};
-
-/** Değişken tutarlı kuralın bir dönemini kullanıcının girdiği tutarla kaydeder ve ilerletir. */
+/**
+ * Değişken tutarlı kuralın bir dönemini form girdisiyle kaydeder (iade/bölme/taksit dahil)
+ * ve kuralı bir dönem ilerletir. Hepsi tek transaction içindedir; hata kuralı ilerletmez.
+ */
 export async function confirmPending(
   db: AppDatabase,
   ruleId: string,
-  dueDate: Date,
-  input: ConfirmPendingInput,
+  input: TransactionInput,
   now: Date = new Date(),
 ): Promise<Transaction> {
-  if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) {
-    throw new Error('Tutar sıfırdan büyük olmalıdır');
-  }
-
-  let createdId: string | null = null;
+  let createdId = '';
   await db.$client.withTransactionAsync(async () => {
     const [rule] = await db
       .select()
@@ -289,30 +298,20 @@ export async function confirmPending(
       throw new Error('Bu kural zamanlanmış değil');
     }
 
-    const dueDate = rule.nextDueDate;
-    const txId = newId();
-    await db.insert(transactions).values({
-      id: txId,
-      type: rule.type,
-      accountId: input.accountId ?? rule.accountId,
-      toAccountId: rule.type === 'transfer' ? (input.toAccountId ?? rule.toAccountId ?? null) : null,
-      amountMinor: input.amountMinor,
-      categoryId: rule.type === 'transfer' ? null : (input.categoryId !== undefined ? input.categoryId : (rule.categoryId ?? null)),
-      date: input.date ?? dueDate,
-      note: input.note !== undefined ? (input.note?.trim() || null) : (rule.note ?? null),
+    createdId = await insertTransactionInTx(db, {
+      ...input,
+      date: input.date ?? rule.nextDueDate ?? new Date(),
       recurringRuleId: rule.id,
-      currency: rule.currency ?? 'TRY',
     });
-    createdId = txId;
 
-    const next = nextOccurrence(rule, rule.nextDueDate ?? dueDate);
+    const next = nextOccurrence(rule, rule.nextDueDate);
     await db
       .update(recurringRules)
       .set({ nextDueDate: next, updatedAt: now })
       .where(eq(recurringRules.id, rule.id));
   });
 
-  const [row] = await db.select().from(transactions).where(eq(transactions.id, createdId!));
+  const [row] = await db.select().from(transactions).where(eq(transactions.id, createdId));
   return row;
 }
 

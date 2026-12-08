@@ -113,16 +113,10 @@ export default function YeniIslemEkrani() {
         key={formKey}
         initial={formInitial}
         saveLabel="Kaydet"
+        autoFocusAmount={isPendingConfirm}
         onSave={async (input) => {
           if (isPendingConfirm && rule) {
-            await confirmPending(db, rule.id, rule.nextDueDate ?? new Date(), {
-              amountMinor: input.amountMinor,
-              accountId: input.accountId,
-              toAccountId: input.toAccountId ?? null,
-              categoryId: input.categoryId ?? null,
-              note: input.note ?? null,
-              date: (input.date instanceof Date ? input.date : undefined),
-            });
+            await confirmPending(db, rule.id, input);
           } else {
             await createTransaction(db, input);
           }

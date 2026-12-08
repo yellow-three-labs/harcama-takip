@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { isNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { format } from 'date-fns';
+import { format, startOfDay } from 'date-fns';
 import { tr } from 'date-fns/locale';
 import { useState, type ReactNode } from 'react';
 import {
@@ -311,6 +311,11 @@ export default function RecurringRuleForm({ initial, saveLabel, onSave, footer }
             <Text style={[styles.dateText, { color: theme.colors.text }]}>{format(startDate, 'd MMMM yyyy', { locale: tr })}</Text>
             <Ionicons name="calendar-outline" size={20} color={theme.colors.primary} />
           </Pressable>
+          {!initial && !variableAmount && startOfDay(startDate).getTime() < startOfDay(new Date()).getTime() ? (
+            <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
+              Geçmiş bir tarih seçtin: o tarihten bugüne kadarki dönemler de kendiliğinden kaydedilecek. Bunları daha önce elle girdiysen çift kayıt olur.
+            </Text>
+          ) : null}
 
           <Text style={[styles.label, { color: theme.colors.text }]}>Bitiş tarihi (isteğe bağlı)</Text>
           <Pressable accessibilityRole="button" onPress={() => openDate('end')} style={styles.dateField}>
