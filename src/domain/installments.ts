@@ -69,7 +69,7 @@ function toPurchaseDate(input: Date | string): Date {
   return date;
 }
 
-function statementDate(year: number, monthIndex: number, day: number): Date {
+export function statementDate(year: number, monthIndex: number, day: number): Date {
   const firstOfMonth = new Date(year, monthIndex, 1);
   return setDate(firstOfMonth, Math.min(day, getDaysInMonth(firstOfMonth)));
 }

@@ -43,6 +43,13 @@
       "when": 1796759098198,
       "tag": "0005_absurd_wonder_man",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796763102762,
+      "tag": "0006_recurring_rules",
+      "breakpoints": true
     }
   ]
 }

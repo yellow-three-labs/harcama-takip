@@ -69,6 +69,8 @@ type TransactionFormProps = {
   onSave: (input: TransactionInput) => Promise<void>;
   /** Düzenleme ekranındaki sil düğmesi gibi ek eylemler. */
   footer?: ReactNode;
+  /** Tutar alanına açılışta odaklan (örn. bekleyen kural onayı). */
+  autoFocusAmount?: boolean;
 };
 
 function safeParse(value: string): number | null {
@@ -86,12 +88,13 @@ export default function TransactionForm({
   saveLabel,
   onSave,
   footer,
+  autoFocusAmount,
 }: TransactionFormProps) {
   const { theme } = useTheme();
   const db = useDatabase();
   const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
   const [amountText, setAmountText] = useState(
-    initial ? sanitizeAmountInput(formatTRYInput(initial.amountMinor)) : '',
+    initial && initial.amountMinor > 0 ? sanitizeAmountInput(formatTRYInput(initial.amountMinor)) : '',
   );
   const [accountId, setAccountId] = useState<string | null>(initial?.accountId ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(initial?.toAccountId ?? null);
@@ -337,6 +340,7 @@ export default function TransactionForm({
         value={amountText}
         onChangeText={(value) => setAmountText(sanitizeAmountInput(value))}
         keyboardType="decimal-pad"
+        autoFocus={autoFocusAmount}
         rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
       />
 

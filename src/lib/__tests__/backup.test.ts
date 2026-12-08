@@ -4,6 +4,7 @@ import {
   accountInsertFromBackup,
   installmentPlanInsertFromBackup,
   parseBackup,
+  recurringRuleInsertFromBackup,
   serializeBackup,
   type BackupData,
 } from '../backup';
@@ -56,6 +57,7 @@ const backupData: BackupData = {
       debtKind: null,
       installmentPlanId: null,
       parentTransactionId: null,
+      recurringRuleId: null,
       currency: 'TRY',
       createdAt: new Date('2026-01-05T12:00:00.000Z'),
       updatedAt: new Date('2026-01-05T12:00:00.000Z'),
@@ -104,6 +106,7 @@ const backupData: BackupData = {
       deletedAt: null,
     },
   ],
+  recurringRules: [],
 };
 
 const emptyBackup: BackupData = {
@@ -113,6 +116,7 @@ const emptyBackup: BackupData = {
   transactionSplits: [],
   installmentPlans: [],
   installmentItems: [],
+  recurringRules: [],
 };
 
 describe('serializeBackup', () => {
@@ -258,6 +262,26 @@ describe('parseBackup', () => {
     expect(parsed.transactions[0].parentTransactionId).toBeNull();
   });
 
+  it('recurringRuleId alanı olmayan eski yedeği null ile kabul eder', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as {
+      transactions: Record<string, unknown>[];
+    };
+    delete snapshot.transactions[0].recurringRuleId;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+
+    expect(parsed.transactions[0].recurringRuleId).toBeNull();
+  });
+
+  it('recurringRules alanı olmayan eski yedeği boş liste ile kabul eder', () => {
+    const snapshot = JSON.parse(JSON.stringify(serializeBackup(backupData, EXPORTED_AT))) as Record<string, unknown>;
+    delete snapshot.recurringRules;
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+
+    expect(parsed.recurringRules).toEqual([]);
+  });
+
   it('bozuk JSON için Türkçe hata fırlatır', () => {
     expect(() => parseBackup('{ bozuk')).toThrow(/JSON/);
   });
@@ -358,6 +382,53 @@ describe('accountInsertFromBackup', () => {
     });
     expect(insert.createdAt).toEqual(new Date('2026-01-01T00:00:00.000Z'));
     expect(insert.updatedAt).toEqual(new Date('2026-01-02T00:00:00.000Z'));
+  });
+});
+
+describe('recurring rules backup', () => {
+  it('tekrarlayan kuralı ve işlemin recurringRuleId bağını taşır', () => {
+    const withRule: BackupData = {
+      ...backupData,
+      transactions: [
+        { ...backupData.transactions[0], recurringRuleId: 'rule-1' },
+      ],
+      recurringRules: [
+        {
+          id: 'rule-1',
+          name: 'Kira',
+          type: 'expense',
+          accountId: 'acc-1',
+          toAccountId: null,
+          categoryId: 'cat-1',
+          amountMinor: 1500000,
+          note: 'Aylık',
+          frequency: 'monthly',
+          dayOfMonth: 1,
+          weekday: null,
+          monthOfYear: null,
+          nextDueDate: new Date('2026-04-01T00:00:00.000Z'),
+          endDate: null,
+          paused: false,
+          currency: 'TRY',
+          createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+          deletedAt: null,
+        },
+      ],
+    };
+
+    const snapshot = serializeBackup(withRule, EXPORTED_AT);
+    expect(snapshot.transactions[0].recurringRuleId).toBe('rule-1');
+    expect(snapshot.recurringRules[0].name).toBe('Kira');
+    expect(snapshot.recurringRules[0].nextDueDate).toBe('2026-04-01T00:00:00.000Z');
+
+    const parsed = parseBackup(JSON.stringify(snapshot));
+    expect(parsed).toEqual(snapshot);
+
+    const insert = recurringRuleInsertFromBackup(parsed.recurringRules[0]);
+    expect(insert.nextDueDate).toEqual(new Date('2026-04-01T00:00:00.000Z'));
+    expect(insert.amountMinor).toBe(1500000);
+    expect(insert.paused).toBe(false);
   });
 });
 

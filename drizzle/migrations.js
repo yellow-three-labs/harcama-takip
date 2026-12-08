@@ -7,6 +7,7 @@ import m0002 from './0002_debts_person_note_debt_kind.sql';
 import m0003 from './0003_colorful_red_wolf.sql';
 import m0004 from './0004_refund_cancelled_at.sql';
 import m0005 from './0005_absurd_wonder_man.sql';
+import m0006 from './0006_recurring_rules.sql';
 
   export default {
     journal,
@@ -16,7 +17,8 @@ m0001,
 m0002,
 m0003,
 m0004,
-m0005
+m0005,
+m0006
     }
   }
   
