@@ -36,7 +36,7 @@ Plan: [docs/PROTOTIP_PLANI.md](docs/PROTOTIP_PLANI.md). Uzun vadeli ürün/pazar
 ```bash
 npm ci                      # npm 11 bazı install script'lerini (esbuild, @parcel/watcher) bloklar; drizzle-kit hata verirse: npm install-scripts approve esbuild
 npx tsc --noEmit
-npx jest                    # 32 suite / 365 test (2026-12-01)
+npx jest                    # 34 suite / 389 test (2026-12-08)
 npx expo-doctor
 npx expo export --platform android
 npx drizzle-kit generate    # şema değişince migration üret
@@ -65,12 +65,12 @@ bash scripts/ui.sh          # ekrandaki metinler + dokunma koordinatları (uiaut
 - opencode her seferinde "testler geçti" der ama cihazda hata çıkıyor (görsel/etkileşim, Android API'leri). Brief'e dosya + neden + istenen davranışı yaz; `--no-verify` yasak, push/PR yok, `android/`'a dokunma kurallarını her brief'e koy.
 - Git: `main`'e doğrudan commit yok (hook zorlar), Conventional Commits + "neden", **merge kullanıcı onayıyla**. Remote yok.
 
-## Durum (2026-12-06)
+## Durum (2026-12-08)
 
-- Dal zinciri (hiçbiri `main`'e birleştirilmedi; en üstteki hepsini içerir): `feature/prototype-foundation` → `prototype-screens` → `ozet-durum-hesap-duzenle` → `borc-tarih-rapor-donem` → `kategori-yonetimi` → **`feature/tema-karanlik-mod`**.
+- Prototip dalları ve `fix/taksit-silme` `main`'e birleştirildi (2026-12-06/08). Yeni iş `main`'den yeni dalda.
 - Plan haftaları 1–4 bitti; **5–6 (kendi kullanım + kart ekstresiyle kuruş mutabakatı) sürüyor.** Telefonda gerçek veri var (Kuveyt Türk, Papara).
 - Plan dışı yapılanlar ve fikirler: `IDEAS.md` (rakip Yetir incelemesi ve Faz 1 önerileri dahil).
 - Sanal telefon: AVD `ht_pixel8` (Android 16), `-no-window`; `adb root` çalışır. Yedek/geri yükleme orada doğrulandı (küçük veriyle).
-- **Prototipi kapatmak için kalan:** 2 hafta kullanım + ekstre mutabakatı (kullanıcı), gerçek telefonda yedek→geri yükleme (kullanıcı onayıyla), dalların `main`'e birleştirilmesi (kullanıcı onayıyla).
+- **Prototipi kapatmak için kalan:** 2 hafta kullanım + ekstre mutabakatı (kullanıcı), gerçek telefonda yedek→geri yükleme (kullanıcı onayıyla).
 - Sonra (Faz 1, kullanıcı bekletti): altın/döviz hesapları, tekrarlayan işlem + şablon, bütçe.
-- Bilinen küçük konu: taksitli işlem silinince ödenmiş taksitler de raporlardan düşer, kart borcunda kalır.
+- Taksitli işlem silme: ödenmiş taksit varsa "Yanlış girdim, tamamen sil" (her yerden kalkar) veya "İade / iptal" (`installment_plans.cancelled_at`; ödenmiş taksitler kart, rapor, bakiye ve net varlıkta kalır, `refundedInstallmentEntries`).
