@@ -4,6 +4,7 @@ import {
   formatTRY,
   formatTRYInput,
   parseTRY,
+  sanitizeAmountInput,
   sumMinor,
 } from '../money';
 
@@ -36,6 +37,41 @@ describe('parseTRY', () => {
 
   it('metin dışı girdiyi reddeder', () => {
     expect(() => parseTRY(125075 as unknown as string)).toThrow(/metin/);
+  });
+});
+
+describe('sanitizeAmountInput', () => {
+  it.each([
+    ['12.5', '12,5'],
+    ['12,50', '12,50'],
+    ['1.250,00', '1250,00'],
+    ['abc12', '12'],
+    ['12,345', '12,34'],
+    [',5', '0,5'],
+    ['', ''],
+    ['12', '12'],
+    ['12,', '12,'],
+    ['12.', '12,'],
+    ['0', '0'],
+    ['0,', '0,'],
+    ['-12', '12'],
+    ['1.250', '1250'],
+    ['1 250,75', '1250,75'],
+    ['₺1.250,75', '1250,75'],
+    ['12.345.678,90', '12345678,90'],
+    ['1,2,3', '1,23'],
+    ['0012', '12'],
+  ])('%s girdisini %s olarak temizler', (input, expected) => {
+    expect(sanitizeAmountInput(input)).toBe(expected);
+  });
+
+  it('temizlenen metin parseTRY ile tutarlıdır', () => {
+    expect(parseTRY(sanitizeAmountInput('1.250,75'))).toBe(125075);
+    expect(parseTRY(sanitizeAmountInput('12.5'))).toBe(1250);
+  });
+
+  it('metin dışı girdide boş metin döndürür', () => {
+    expect(sanitizeAmountInput(12 as unknown as string)).toBe('');
   });
 });
 

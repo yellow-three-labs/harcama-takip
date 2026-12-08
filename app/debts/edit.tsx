@@ -29,7 +29,7 @@ import {
   openingBalanceForDebt,
   type DebtSide,
 } from '@/src/domain/debts';
-import { formatTRY, formatTRYInput, parseTRY } from '@/src/domain/money';
+import { formatTRY, formatTRYInput, parseTRY, sanitizeAmountInput } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
 import { useTheme } from '@/src/theme';
@@ -51,7 +51,7 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
   const [side, setSide] = useState<DebtSide>(sideOf(person.openingBalanceMinor));
   const [amount, setAmount] = useState(
     person.openingBalanceMinor !== 0
-      ? formatTRYInput(Math.abs(person.openingBalanceMinor))
+      ? sanitizeAmountInput(formatTRYInput(Math.abs(person.openingBalanceMinor)))
       : '',
   );
   const [date, setDate] = useState(person.openingDate ?? new Date());
@@ -131,7 +131,9 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
     if (next === 'affect') {
       setSide(registeredSide);
       setAmount(
-        registeredAmountMinor > 0 ? formatTRYInput(registeredAmountMinor) : '',
+        registeredAmountMinor > 0
+          ? sanitizeAmountInput(formatTRYInput(registeredAmountMinor))
+          : '',
       );
     }
   }
@@ -163,8 +165,12 @@ function KisiDuzenleForm({ db, person }: { db: ReturnType<typeof useDatabase>; p
       <TextField
         label="Eski borç tutarı"
         placeholder="0 olabilir"
-        value={togglesAccount ? formatTRYInput(registeredAmountMinor) : amount}
-        onChangeText={setAmount}
+        value={
+          togglesAccount
+            ? sanitizeAmountInput(formatTRYInput(registeredAmountMinor))
+            : amount
+        }
+        onChangeText={(value) => setAmount(sanitizeAmountInput(value))}
         disabled={togglesAccount}
         keyboardType="decimal-pad"
       />

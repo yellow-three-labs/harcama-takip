@@ -46,6 +46,51 @@ export function parseTRY(input: string): number {
   return result;
 }
 
+/**
+ * Tutar girişini yazarken güvenli biçime getirir: yalnız rakam, virgül ve nokta
+ * kalır. Nokta ondalık ayırıcıysa virgüle çevrilir; binlik ayırıcıysa atılır.
+ * Kuruş iki basamakla sınırlanır, baştaki sıfırlar kırpılır ve ",5" → "0,5"
+ * olur. Kullanıcı henüz ondalık yazmadıysa sondaki virgül korunur.
+ */
+export function sanitizeAmountInput(input: string): string {
+  if (typeof input !== 'string') return '';
+
+  const raw = input.replace(/[^\d.,]/g, '');
+  if (!raw) return '';
+
+  let integerPart = '';
+  let decimalPart = '';
+  let hasComma = false;
+
+  const commaIndex = raw.indexOf(',');
+  if (commaIndex >= 0) {
+    hasComma = true;
+    integerPart = raw.slice(0, commaIndex).replace(/[.,]/g, '');
+    decimalPart = raw.slice(commaIndex + 1).replace(/\D/g, '').slice(0, 2);
+  } else if (raw.includes('.')) {
+    const parts = raw.split('.');
+    if (parts.length === 2 && parts[1].length !== 3) {
+      // "12.5" / "12.50" → ondalık ayırıcı; "1.250" binlik sayılır.
+      hasComma = true;
+      integerPart = parts[0];
+      decimalPart = parts[1].slice(0, 2);
+    } else {
+      // Tek başına üç haneli ya da çoklu nokta: binlik ayırıcı.
+      integerPart = parts.join('');
+    }
+  } else {
+    integerPart = raw;
+  }
+
+  integerPart = integerPart.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  if (!integerPart) {
+    if (!hasComma && !decimalPart) return '';
+    integerPart = '0';
+  }
+
+  return hasComma ? `${integerPart},${decimalPart}` : integerPart;
+}
+
 /** Kuruşları Türkçe basamaklarla yazar; simge eklemez (giriş alanları için). */
 function formatMinor(minor: number): string {
   assertMinor(minor);

@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import AppButton from '@/src/components/AppButton';
 import { TextField } from '@/src/components/TextField';
 import { accountInputSchema, type AccountInput } from '@/src/db/repositories/accounts';
-import { formatTRYInput, parseTRY } from '@/src/domain/money';
+import { formatTRYInput, parseTRY, sanitizeAmountInput } from '@/src/domain/money';
 import { toUserMessage } from '@/src/lib/errors';
 import { useTheme } from '@/src/theme';
 
@@ -40,14 +40,16 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
   const [name, setName] = useState(initial?.name ?? '');
   const [type, setType] = useState<AccountType>(initial?.type ?? 'bank');
   const [opening, setOpening] = useState(
-    initial ? formatTRYInput(initial.openingBalanceMinor) : '0',
+    initial ? sanitizeAmountInput(formatTRYInput(initial.openingBalanceMinor)) : '0',
   );
   const [statementDay, setStatementDay] = useState(
     initial?.statementDay != null ? String(initial.statementDay) : '',
   );
   const [dueDay, setDueDay] = useState(initial?.dueDay != null ? String(initial.dueDay) : '');
   const [limit, setLimit] = useState(
-    initial?.creditLimitMinor != null ? formatTRYInput(initial.creditLimitMinor) : '',
+    initial?.creditLimitMinor != null
+      ? sanitizeAmountInput(formatTRYInput(initial.creditLimitMinor))
+      : '',
   );
   const [saving, setSaving] = useState(false);
 
@@ -92,9 +94,10 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
         ))}
       </View>
       <TextField
-        placeholder="Açılış bakiyesi (ör. 1.250,75)"
+        placeholder="Açılış bakiyesi (ör. 1250,75)"
         value={opening}
-        onChangeText={setOpening}
+        onChangeText={(value) => setOpening(sanitizeAmountInput(value))}
+        keyboardType="decimal-pad"
         rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
       />
       {type === 'credit_card' ? (
@@ -102,17 +105,20 @@ export default function AccountForm({ initial, lockedType = false, submitLabel, 
           <TextField
             placeholder="Kesim günü (1-31)"
             value={statementDay}
-            onChangeText={setStatementDay}
+            onChangeText={(value) => setStatementDay(value.replace(/\D/g, ''))}
+            keyboardType="number-pad"
           />
           <TextField
             placeholder="Son ödeme günü (1-31)"
             value={dueDay}
-            onChangeText={setDueDay}
+            onChangeText={(value) => setDueDay(value.replace(/\D/g, ''))}
+            keyboardType="number-pad"
           />
           <TextField
             placeholder="Limit (TL)"
             value={limit}
-            onChangeText={setLimit}
+            onChangeText={(value) => setLimit(sanitizeAmountInput(value))}
+            keyboardType="decimal-pad"
             rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
           />
         </>

@@ -33,7 +33,7 @@ import { createCategory } from '@/src/db/repositories/categories';
 import type { TransactionInput } from '@/src/db/repositories/transactions';
 import { categories as categoriesTable } from '@/src/db/schema';
 import { buildInstallmentSchedule } from '@/src/domain/installments';
-import { formatTRY, formatTRYInput, parseTRY } from '@/src/domain/money';
+import { formatTRY, formatTRYInput, parseTRY, sanitizeAmountInput } from '@/src/domain/money';
 import { validateSplits } from '@/src/domain/splits';
 import type { TransactionType } from '@/src/domain/types';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
@@ -89,7 +89,7 @@ export default function TransactionForm({
   const db = useDatabase();
   const [type, setType] = useState<TransactionType>(initial?.type ?? 'expense');
   const [amountText, setAmountText] = useState(
-    initial ? formatTRYInput(initial.amountMinor) : '',
+    initial ? sanitizeAmountInput(formatTRYInput(initial.amountMinor)) : '',
   );
   const [accountId, setAccountId] = useState<string | null>(initial?.accountId ?? null);
   const [toAccountId, setToAccountId] = useState<string | null>(initial?.toAccountId ?? null);
@@ -102,7 +102,7 @@ export default function TransactionForm({
       ? initial.splits.map((split, index) => ({
           key: `baslangic-${index}`,
           categoryId: split.categoryId,
-          amount: formatTRYInput(split.amountMinor),
+          amount: sanitizeAmountInput(formatTRYInput(split.amountMinor)),
           note: split.note ?? '',
         }))
       : [{ key: '1', categoryId: null, amount: '', note: '' }],
@@ -112,7 +112,9 @@ export default function TransactionForm({
     String(initial?.installment?.count ?? 6),
   );
   const [interestText, setInterestText] = useState(
-    initial?.installment ? formatTRYInput(initial.installment.interestMinor) : '0',
+    initial?.installment
+      ? sanitizeAmountInput(formatTRYInput(initial.installment.interestMinor))
+      : '0',
   );
   const [saving, setSaving] = useState(false);
   // Hızlı kategori ekleme modalı
@@ -308,7 +310,8 @@ export default function TransactionForm({
       <TextField
         placeholder="Örn. 1250,75"
         value={amountText}
-        onChangeText={setAmountText}
+        onChangeText={(value) => setAmountText(sanitizeAmountInput(value))}
+        keyboardType="decimal-pad"
         rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
       />
 
@@ -463,7 +466,8 @@ export default function TransactionForm({
               <TextField
                 placeholder="Tutar"
                 value={row.amount}
-                onChangeText={(value) => updateRow(row.key, { amount: value })}
+                onChangeText={(value) => updateRow(row.key, { amount: sanitizeAmountInput(value) })}
+                keyboardType="decimal-pad"
                 rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
               />
               <TextField
@@ -512,12 +516,14 @@ export default function TransactionForm({
           <TextField
             placeholder="Taksit sayısı (2-12)"
             value={installmentCount}
-            onChangeText={setInstallmentCount}
+            onChangeText={(value) => setInstallmentCount(value.replace(/\D/g, ''))}
+            keyboardType="number-pad"
           />
           <TextField
             placeholder="Vade farkı (TL)"
             value={interestText}
-            onChangeText={setInterestText}
+            onChangeText={(value) => setInterestText(sanitizeAmountInput(value))}
+            keyboardType="decimal-pad"
             rightIcon={<Text style={{ fontSize: 20, color: theme.colors.textMuted }}>₺</Text>}
           />
           {schedule.length > 0 ? (

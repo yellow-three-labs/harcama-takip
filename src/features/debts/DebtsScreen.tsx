@@ -36,7 +36,7 @@ import {
   type DebtRow,
   type DebtSide,
 } from '@/src/domain/debts';
-import { formatTRY, parseTRY } from '@/src/domain/money';
+import { formatTRY, parseTRY, sanitizeAmountInput } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { toUserMessage } from '@/src/lib/errors';
 import { useTheme } from '@/src/theme';
@@ -185,9 +185,9 @@ export default function DebtsScreen() {
           </View>
           <TextField
             label="Tutar"
-            placeholder="Örn. 1.500,00"
+            placeholder="Örn. 1500,00"
             value={amount}
-            onChangeText={setAmount}
+            onChangeText={(value) => setAmount(sanitizeAmountInput(value))}
             keyboardType="decimal-pad"
           />
           <Pressable
