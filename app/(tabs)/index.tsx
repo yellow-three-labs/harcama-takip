@@ -19,7 +19,7 @@ import { ListRow } from '@/src/components/ListRow';
 import { MoneyText } from '@/src/components/MoneyText';
 import { SectionHeader } from '@/src/components/SectionHeader';
 import FloatingAddButton from '@/src/features/common/FloatingAddButton';
-import { activeMoneyAccountsQuery } from '@/src/db/repositories/accounts';
+import { activeMoneyAccountsQuery, peopleQuery } from '@/src/db/repositories/accounts';
 import { installmentItems, transactions } from '@/src/db/schema';
 import { computeBalance } from '@/src/domain/balance';
 import { summarizeDebts } from '@/src/domain/debts';
@@ -60,6 +60,7 @@ export default function OzetEkrani() {
   }, [navigation, router, theme.colors.text]);
 
   const { data: accountRows } = useLiveQuery(activeMoneyAccountsQuery(db), [db]);
+  const { data: peopleRows } = useLiveQuery(peopleQuery(db), [db]);
   const { data: transactionRows } = useLiveQuery(
     db.select().from(transactions).where(isNull(transactions.deletedAt)),
     [db],
@@ -74,9 +75,12 @@ export default function OzetEkrani() {
   const ledgerEntries = [...entries, ...refundEntries];
   const activeAccounts = accountRows ?? [];
   const totals = monthlyTotals(ledgerEntries, format(new Date(), 'yyyy-MM'), installmentRows ?? []);
-  const debts = summarizeDebts([], entries);
+  const debts = summarizeDebts(peopleRows ?? [], entries);
   const statements = useCardStatements(activeAccounts);
-  const netWorth = computeNetWorth(activeAccounts, ledgerEntries);
+  const netWorth = computeNetWorth(activeAccounts, ledgerEntries, {
+    receivableMinor: debts.receivableMinor,
+    payableMinor: debts.payableMinor,
+  });
   const monthDeltaMinor = totals.incomeMinor - totals.expenseMinor;
 
   const monthLabel = useMemo(
@@ -90,9 +94,6 @@ export default function OzetEkrani() {
         <ScrollView
           style={{ flex: 1, backgroundColor: theme.colors.background }}
           contentContainerStyle={styles.container}>
-          <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
-            <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>
-          </View>
           <Card>
             <Text style={[styles.statusTitle, { color: theme.colors.textMuted }]}>Durumum</Text>
             <Text style={[styles.empty, { color: theme.colors.textMuted }]}>Henüz hesap yok — durumunuzu görmek için hesap ekleyin.</Text>
@@ -108,11 +109,6 @@ export default function OzetEkrani() {
       <ScrollView
         style={{ flex: 1, backgroundColor: theme.colors.background }}
         contentContainerStyle={styles.container}>
-        {/* Ay etiketi */}
-        <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
-          <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>
-        </View>
-
         {/* Durumum kartı */}
         <Card>
           <Text style={[styles.statusTitle, { color: theme.colors.textMuted }]}>Durumum</Text>
@@ -136,7 +132,24 @@ export default function OzetEkrani() {
               <MoneyText amountMinor={-netWorth.cardDebtMinor} tone="expense" size="md" />
             </View>
           ) : null}
+          {netWorth.receivableMinor > 0 ? (
+            <View style={styles.detailRow}>
+              <Text style={[styles.detailLabel, { color: theme.colors.text }]}>Alacaklarım</Text>
+              <MoneyText amountMinor={netWorth.receivableMinor} tone="income" size="md" />
+            </View>
+          ) : null}
+          {netWorth.payableMinor > 0 ? (
+            <View style={styles.detailRow}>
+              <Text style={[styles.detailLabel, { color: theme.colors.text }]}>Borçlarım</Text>
+              <MoneyText amountMinor={-netWorth.payableMinor} tone="expense" size="md" />
+            </View>
+          ) : null}
         </Card>
+
+        {/* Ay etiketi */}
+        <View style={[styles.monthBadge, { backgroundColor: theme.colors.primarySoft }]}>
+          <Text style={[styles.monthBadgeText, { color: theme.colors.primary }]}>{monthLabel}</Text>
+        </View>
 
         {/* Gelir / Gider yan yana */}
         <View style={styles.incomeExpenseRow}>
