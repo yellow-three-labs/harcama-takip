@@ -19,6 +19,8 @@ describe('computeNetWorth', () => {
     expect(computeNetWorth([], [])).toEqual({
       assetsMinor: 0,
       cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: 0,
     });
   });
@@ -31,6 +33,8 @@ describe('computeNetWorth', () => {
     expect(computeNetWorth(accounts, [])).toEqual({
       assetsMinor: 350000,
       cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: 350000,
     });
   });
@@ -46,6 +50,8 @@ describe('computeNetWorth', () => {
     expect(computeNetWorth(accounts, entries)).toEqual({
       assetsMinor: 100000,
       cardDebtMinor: 400000,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: -300000,
     });
   });
@@ -58,6 +64,8 @@ describe('computeNetWorth', () => {
     expect(computeNetWorth(accounts, [])).toEqual({
       assetsMinor: 50000,
       cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: 50000,
     });
   });
@@ -76,10 +84,11 @@ describe('computeNetWorth', () => {
         amountMinor: 50000,
       }),
     ];
-    // banka 150000, kart -30000 borç, net 120000 (harcama öncesi 200000 - 80000)
     expect(computeNetWorth(accounts, entries)).toEqual({
       assetsMinor: 150000,
       cardDebtMinor: 30000,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: 120000,
     });
   });
@@ -92,6 +101,8 @@ describe('computeNetWorth', () => {
     expect(computeNetWorth(accounts, [])).toEqual({
       assetsMinor: 15000,
       cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: 15000,
     });
   });
@@ -104,7 +115,67 @@ describe('computeNetWorth', () => {
     expect(computeNetWorth(accounts, [])).toEqual({
       assetsMinor: 7000,
       cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 0,
       netMinor: 7000,
+    });
+  });
+
+  it('debts verilmeden eski sonuç', () => {
+    const accounts = [account('nakit', 'cash', 100000)];
+    expect(computeNetWorth(accounts, [])).toEqual({
+      assetsMinor: 100000,
+      cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 0,
+      netMinor: 100000,
+    });
+  });
+
+  it('alacak ekler', () => {
+    const accounts = [account('nakit', 'cash', 100000)];
+    expect(computeNetWorth(accounts, [], { receivableMinor: 25000, payableMinor: 0 })).toEqual({
+      assetsMinor: 100000,
+      cardDebtMinor: 0,
+      receivableMinor: 25000,
+      payableMinor: 0,
+      netMinor: 125000,
+    });
+  });
+
+  it('borç düşer', () => {
+    const accounts = [account('nakit', 'cash', 100000)];
+    expect(computeNetWorth(accounts, [], { receivableMinor: 0, payableMinor: 40000 })).toEqual({
+      assetsMinor: 100000,
+      cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 40000,
+      netMinor: 60000,
+    });
+  });
+
+  it('kişi hesabı accounts içinde olsa da çift sayılmaz', () => {
+    const accounts = [
+      account('nakit', 'cash', 50000),
+      account('ahmet', 'person', 150000),
+    ];
+    expect(computeNetWorth(accounts, [], { receivableMinor: 150000, payableMinor: 0 })).toEqual({
+      assetsMinor: 50000,
+      cardDebtMinor: 0,
+      receivableMinor: 150000,
+      payableMinor: 0,
+      netMinor: 200000,
+    });
+  });
+
+  it('sonuç negatife düşebilir ("Eksidesiniz")', () => {
+    const accounts = [account('nakit', 'cash', 10000)];
+    expect(computeNetWorth(accounts, [], { receivableMinor: 0, payableMinor: 50000 })).toEqual({
+      assetsMinor: 10000,
+      cardDebtMinor: 0,
+      receivableMinor: 0,
+      payableMinor: 50000,
+      netMinor: -40000,
     });
   });
 });
