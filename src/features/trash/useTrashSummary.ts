@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 
 import { accounts, transactions } from '@/src/db/schema';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { matchTrashedCashback } from '@/src/features/transactions/cashback';
 
 function timestampOf(value: Date | string | null): number {
   return value == null ? 0 : new Date(value).getTime();
@@ -26,7 +27,11 @@ export function useTrashSummary() {
 
   return useMemo(() => {
     const trashedAccounts = accountRows ?? [];
-    const deletedTransactions = transactionRows ?? [];
+    // Nakit iade satırları ayrı listelenmez; ana giderin altında gösterilir.
+    // Yalnız giderle aynı silme damgasına sahip iade eşlenir (restore ile aynı kural).
+    const { visible: deletedTransactions, cashbackByParent } = matchTrashedCashback(
+      transactionRows ?? [],
+    );
     const counts = new Map<string, number>();
     const standalone = deletedTransactions.filter((transaction) => {
       const deletedAt = timestampOf(transaction.deletedAt);
@@ -52,6 +57,7 @@ export function useTrashSummary() {
       accounts: trashedAccounts,
       transactions: standalone,
       counts,
+      cashbackByParent,
       count: trashedAccounts.length + standalone.length,
     };
   }, [accountRows, transactionRows]);

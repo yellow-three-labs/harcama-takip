@@ -53,7 +53,7 @@ function deletedDate(value: Date | string | null): string {
 export default function SilinenlerEkrani() {
   const { theme } = useTheme();
   const db = useDatabase();
-  const { accounts, transactions, counts, count } = useTrashSummary();
+  const { accounts, transactions, counts, cashbackByParent, count } = useTrashSummary();
   const { data: allAccounts } = useLiveQuery(db.select().from(accountsTable), [db]);
   const { data: allCategories } = useLiveQuery(db.select().from(categoriesTable), [db]);
   const { data: allSplits } = useLiveQuery(db.select().from(splitsTable), [db]);
@@ -156,7 +156,9 @@ export default function SilinenlerEkrani() {
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>İşlemler</Text>
               <Card style={styles.listCard}>
-                {transactions.map((transaction, index) => (
+                {transactions.map((transaction, index) => {
+                  const cashback = cashbackByParent.get(transaction.id) ?? null;
+                  return (
                   <ListRow
                     key={transaction.id}
                     title={transactionTitle(
@@ -166,7 +168,7 @@ export default function SilinenlerEkrani() {
                       splitCategories,
                       personIds,
                     )}
-                    subtitle={`${accountNames.get(transaction.accountId) ?? 'Bilinmeyen hesap'} · ${formatTRY(transaction.amountMinor)} · ${deletedDate(transaction.deletedAt)}`}
+                    subtitle={`${accountNames.get(transaction.accountId) ?? 'Bilinmeyen hesap'} · ${formatTRY(transaction.amountMinor)} · ${deletedDate(transaction.deletedAt)}${cashback ? ` · İade ${formatTRY(cashback.amountMinor)}` : ''}`}
                     value={rowActions(
                       () => void run(() => restoreTransaction(db, transaction.id)),
                       'İşlemi kalıcı sil',
@@ -174,7 +176,8 @@ export default function SilinenlerEkrani() {
                     )}
                     last={index === transactions.length - 1}
                   />
-                ))}
+                  );
+                })}
               </Card>
             </View>
           ) : null}

@@ -24,8 +24,9 @@ import {
   transactions as transactionsTable,
 } from '@/src/db/schema';
 import { installmentDisplay } from '@/src/domain/installments';
-import { formatTRY, formatTRYInput } from '@/src/domain/money';
+import { formatTRYInput } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
+import { splitCashback } from '@/src/features/transactions/cashback';
 import { confirmDeleteTransaction } from '@/src/features/transactions/confirmDeleteTransaction';
 import { transferDisplayPrefix } from '@/src/features/transactions/transferDisplay';
 import {
@@ -98,18 +99,14 @@ export default function IslemlerEkrani() {
     }
     return grouped;
   }, [installmentRows]);
-  const cashbackByParent = useMemo(() => {
-    const grouped = new Map<string, typeof transactionsTable.$inferSelect>();
-    for (const transaction of transactionRows ?? []) {
-      if (transaction.parentTransactionId && transaction.type === 'income') {
-        grouped.set(transaction.parentTransactionId, transaction);
-      }
-    }
-    return grouped;
-  }, [transactionRows]);
+  // Nakit iade satırları listeye girmez; ana giderin içinde gösterilir.
+  const { visible: visibleTransactions, cashbackByParent } = useMemo(
+    () => splitCashback(transactionRows ?? []),
+    [transactionRows],
+  );
 
   const groups = useMemo<Group[]>(() => {
-    const matching = (transactionRows ?? [])
+    const matching = visibleTransactions
       .filter((transaction) => {
         const date =
           typeof transaction.date === 'string' ? parseISO(transaction.date) : transaction.date;
@@ -133,7 +130,7 @@ export default function IslemlerEkrani() {
       byDay.set(key, group);
     }
     return [...byDay.values()];
-  }, [transactionRows, month, accountFilter]);
+  }, [visibleTransactions, month, accountFilter]);
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
@@ -177,7 +174,6 @@ export default function IslemlerEkrani() {
                   ? (accountName.get(transaction.toAccountId) ?? '?')
                   : '?';
                 const cashback = cashbackByParent.get(transaction.id) ?? null;
-                const editId = transaction.parentTransactionId ?? transaction.id;
                 const category = transactionTitle(
                   transaction,
                   accountName,
@@ -208,19 +204,33 @@ export default function IslemlerEkrani() {
                           ? ` · ${plan.count} taksit`
                           : ''}
                         {splitCategories.has(transaction.id) ? ' · Bölünmüş' : ''}
-                        {cashback ? ` · İade ${formatTRY(cashback.amountMinor)}` : ''}
                       </Text>
                       {transaction.note ? <Text style={[styles.note, { color: theme.colors.textMuted }]}>{transaction.note}</Text> : null}
                     </>
                   }
                   value={
                     <>
-                      <MoneyText
-                        amountMinor={transaction.amountMinor}
-                        tone={isTransfer ? 'neutral' : transaction.type === 'income' ? 'income' : 'expense'}
-                        prefix={isTransfer ? transferPrefix : transaction.type === 'income' ? '+' : '−'}
-                        size="md"
-                      />
+                      <View style={styles.amountColumn}>
+                        <MoneyText
+                          amountMinor={transaction.amountMinor}
+                          tone={isTransfer ? 'neutral' : transaction.type === 'income' ? 'income' : 'expense'}
+                          prefix={isTransfer ? transferPrefix : transaction.type === 'income' ? '+' : '−'}
+                          size="md"
+                        />
+                        {cashback ? (
+                          <View style={styles.cashbackLine}>
+                            <MoneyText
+                              amountMinor={cashback.amountMinor}
+                              tone="income"
+                              prefix="+"
+                              size="sm"
+                            />
+                            <Text style={[styles.cashbackSuffix, { color: theme.colors.income }]}>
+                              {' '}iade
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="İşlemi sil"
@@ -232,7 +242,7 @@ export default function IslemlerEkrani() {
                     </>
                   }
                   onPress={() =>
-                    router.push({ pathname: '/transaction/[id]', params: { id: editId } })
+                    router.push({ pathname: '/transaction/[id]', params: { id: transaction.id } })
                   }
                   onLongPress={() => confirmDeleteTransaction(db, transaction.id)}
                   last={isLast}
@@ -258,6 +268,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   list: { padding: 16, paddingBottom: 100, gap: 12 },
   deleteButton: { padding: 4 },
+  amountColumn: { alignItems: 'flex-end', gap: 2 },
+  cashbackLine: { flexDirection: 'row', alignItems: 'baseline' },
+  cashbackSuffix: { fontSize: 12, fontWeight: '600' },
   hint: { fontSize: 12, textAlign: 'center', marginTop: 12 },
   meta: { fontSize: 12 },
   note: { fontSize: 12 },
