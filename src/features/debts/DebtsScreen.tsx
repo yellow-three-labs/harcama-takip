@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -18,6 +17,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import { Card } from '@/src/components/Card';
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 import { ListRow } from '@/src/components/ListRow';
 import { MoneyText } from '@/src/components/MoneyText';
 import { TextField } from '@/src/components/TextField';
@@ -144,7 +144,7 @@ export default function DebtsScreen() {
   }
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
@@ -362,7 +362,7 @@ export default function DebtsScreen() {
           ) : null}
         </Card>
       ) : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

@@ -1,7 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 
 import { updateAccount } from '@/src/db/repositories/accounts';
 import { accounts, type Account } from '@/src/db/schema';
@@ -76,7 +78,7 @@ export default function HesapDuzenleEkrani() {
   };
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
@@ -89,7 +91,7 @@ export default function HesapDuzenleEkrani() {
           router.back();
         }}
       />
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

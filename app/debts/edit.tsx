@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,6 +16,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import { Card } from '@/src/components/Card';
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 import { TextField } from '@/src/components/TextField';
 import {
   activeMoneyAccountsQuery,
@@ -297,14 +297,14 @@ export default function KisiDuzenleEkrani() {
   }
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
       <Card>
         <KisiDuzenleForm db={db} person={person} />
       </Card>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

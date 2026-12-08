@@ -1,6 +1,7 @@
 import { forwardRef, useMemo } from 'react';
 import { View, Text, TextInput } from 'react-native';
 import { useTheme } from '@/src/theme';
+import { useKeyboardScroll } from './KeyboardAwareScrollView';
 
 type TextFieldRef = React.ComponentRef<typeof TextInput>;
 
@@ -36,6 +37,7 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
   autoCorrect,
 }, ref) {
   const { theme } = useTheme();
+  const scrollToInput = useKeyboardScroll();
 
   const styles = useMemo(
     () => ({
@@ -90,6 +92,7 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
           autoFocus={autoFocus}
           autoCapitalize={autoCapitalize}
           autoCorrect={autoCorrect}
+          onFocus={scrollToInput ?? undefined}
         />
         {rightIcon ? <View style={[styles.rightIconContainer as any]}>{rightIcon}</View> : null}
       </View>

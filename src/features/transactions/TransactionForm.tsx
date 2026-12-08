@@ -17,7 +17,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -27,6 +26,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import { Card } from '@/src/components/Card';
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 import { TextField } from '@/src/components/TextField';
 import { peopleQuery, selectableAccountsQuery } from '@/src/db/repositories/accounts';
 import { createCategory } from '@/src/db/repositories/categories';
@@ -281,7 +281,7 @@ export default function TransactionForm({
   }
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
@@ -622,7 +622,7 @@ export default function TransactionForm({
           </Card>
         </KeyboardAvoidingView>
       </Modal>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

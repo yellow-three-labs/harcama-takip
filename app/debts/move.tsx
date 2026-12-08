@@ -9,7 +9,6 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -17,6 +16,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import { Card } from '@/src/components/Card';
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 import { TextField } from '@/src/components/TextField';
 import { activeMoneyAccountsQuery } from '@/src/db/repositories/accounts';
 import { createTransaction } from '@/src/db/repositories/transactions';
@@ -128,7 +128,7 @@ export default function BorcHareketiEkrani() {
   const canSave = !saving && person != null && effectiveAccountId != null && amountMinor != null && amountMinor > 0;
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
@@ -193,7 +193,7 @@ export default function BorcHareketiEkrani() {
           <AppButton title="Kaydet" primary disabled={!canSave} onPress={handleSave} />
         )}
       </Card>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

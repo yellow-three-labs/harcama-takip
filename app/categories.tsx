@@ -15,6 +15,7 @@ import {
 
 import AppButton from '@/src/components/AppButton';
 import { Card } from '@/src/components/Card';
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 import { ListRow } from '@/src/components/ListRow';
 import { SegmentedControl } from '@/src/components/SegmentedControl';
 import { TextField } from '@/src/components/TextField';
@@ -194,8 +195,8 @@ export default function KategorilerEkrani() {
   }
 
   return (
-    <ScrollView
-      ref={scrollRef}
+    <KeyboardAwareScrollView
+      scrollRef={scrollRef}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
       keyboardShouldPersistTaps="handled">
@@ -337,7 +338,7 @@ export default function KategorilerEkrani() {
           </View>
         </Card>
       ) : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

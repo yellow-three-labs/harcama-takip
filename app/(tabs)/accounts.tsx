@@ -3,7 +3,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isNull } from 'drizzle-orm';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   activeMoneyAccountsQuery,
@@ -24,6 +24,7 @@ import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { useTrashSummary } from '@/src/features/trash/useTrashSummary';
 import { toUserMessage } from '@/src/lib/errors';
 import { Card } from '@/src/components/Card';
+import KeyboardAwareScrollView from '@/src/components/KeyboardAwareScrollView';
 import { ListRow } from '@/src/components/ListRow';
 import { MoneyText } from '@/src/components/MoneyText';
 import AppButton from '@/src/components/AppButton';
@@ -110,7 +111,7 @@ export default function HesaplarEkrani() {
   }
 
   return (
-      <ScrollView
+      <KeyboardAwareScrollView
         style={{ flex: 1, backgroundColor: theme.colors.background }}
         contentContainerStyle={[styles.container, { backgroundColor: theme.colors.background }]}
         keyboardShouldPersistTaps="handled">
@@ -205,7 +206,7 @@ export default function HesaplarEkrani() {
       <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
         Düzenlemek için hesaba dokunun; arşivlemek veya silmek için üç noktaya basın.
       </Text>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
