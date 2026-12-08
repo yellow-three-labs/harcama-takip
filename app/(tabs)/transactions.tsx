@@ -27,6 +27,7 @@ import { installmentDisplay } from '@/src/domain/installments';
 import { formatTRY, formatTRYInput } from '@/src/domain/money';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
 import { confirmDeleteTransaction } from '@/src/features/transactions/confirmDeleteTransaction';
+import { transferDisplayPrefix } from '@/src/features/transactions/transferDisplay';
 import {
   buildSplitCategoryNames,
   transactionTitle,
@@ -172,6 +173,9 @@ export default function IslemlerEkrani() {
                   ? installmentDisplay(itemsByPlan.get(plan.id) ?? [], plan)
                   : null;
                 const source = accountName.get(transaction.accountId) ?? 'Bilinmeyen hesap';
+                const target = transaction.toAccountId
+                  ? (accountName.get(transaction.toAccountId) ?? '?')
+                  : '?';
                 const cashback = cashbackByParent.get(transaction.id) ?? null;
                 const editId = transaction.parentTransactionId ?? transaction.id;
                 const category = transactionTitle(
@@ -181,6 +185,11 @@ export default function IslemlerEkrani() {
                   splitCategories,
                   personIds,
                 );
+                const transferRoute = `${source} → ${target}`;
+                // Başlık zaten rota ise tekrar etmeyelim; borç hareketlerinin görünümü de korunur.
+                const transferSubtitle =
+                  transaction.debtKind || category === transferRoute ? 'Transfer' : transferRoute;
+                const transferPrefix = transferDisplayPrefix(transaction, accountFilter);
                 const isLast = index === group.items.length - 1;
 
               return (
@@ -190,7 +199,7 @@ export default function IslemlerEkrani() {
                   subtitle={
                     <>
                       <Text style={[styles.meta, { color: theme.colors.textMuted }]}>
-                        {isTransfer ? 'Transfer' : source}
+                        {isTransfer ? transferSubtitle : source}
                         {installment
                           ? ` · ${formatTRYInput(installment.amountMinor)} × ${installment.count}${
                               installment.hasInterest ? ' (+vade farkı)' : ''
@@ -207,9 +216,9 @@ export default function IslemlerEkrani() {
                   value={
                     <>
                       <MoneyText
-                        amountMinor={isTransfer ? 0 : transaction.amountMinor}
+                        amountMinor={transaction.amountMinor}
                         tone={isTransfer ? 'neutral' : transaction.type === 'income' ? 'income' : 'expense'}
-                        prefix={isTransfer ? undefined : transaction.type === 'income' ? '+' : '−'}
+                        prefix={isTransfer ? transferPrefix : transaction.type === 'income' ? '+' : '−'}
                         size="md"
                       />
                       <Pressable
