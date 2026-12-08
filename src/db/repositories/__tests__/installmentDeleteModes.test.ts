@@ -306,6 +306,7 @@ describe('taksitli işlem silme modları', () => {
       transactionSplits: [],
       installmentPlans: before.plans,
       installmentItems: before.items,
+      recurringRules: [],
     };
     const snapshot = parseBackup(JSON.stringify(serializeBackup(backup)));
 

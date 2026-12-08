@@ -23,7 +23,7 @@ import {
 import AppButton from '@/src/components/AppButton';
 import { SegmentedControl } from '@/src/components/SegmentedControl';
 import { useTheme } from '@/src/theme';
-import { parseBackup, serializeBackup, accountInsertFromBackup, installmentPlanInsertFromBackup } from '@/src/lib/backup';
+import { parseBackup, serializeBackup, accountInsertFromBackup, installmentPlanInsertFromBackup, recurringRuleInsertFromBackup } from '@/src/lib/backup';
 import { toTransactionsCsv } from '@/src/lib/csv';
 import { toUserMessage } from '@/src/lib/errors';
 import { useDatabase } from '@/src/features/bootstrap/DatabaseContext';
@@ -34,6 +34,7 @@ import {
   categories,
   installmentItems,
   installmentPlans,
+  recurringRules,
   transactionSplits,
   transactions,
 } from '@/src/db/schema';
@@ -75,6 +76,7 @@ export default function AyarlarEkrani() {
   const { data: splitRows } = useLiveQuery(db.select().from(transactionSplits), [db]);
   const { data: planRows } = useLiveQuery(db.select().from(installmentPlans), [db]);
   const { data: itemRows } = useLiveQuery(db.select().from(installmentItems), [db]);
+  const { data: recurringRuleRows } = useLiveQuery(db.select().from(recurringRules), [db]);
 
   async function shareText(prefix: string, text: string, extension: string, mimeType: string) {
     const file = new File(Paths.cache, timestampedName(prefix, extension));
@@ -92,6 +94,7 @@ export default function AyarlarEkrani() {
         transactionSplits: splitRows ?? [],
         installmentPlans: planRows ?? [],
         installmentItems: itemRows ?? [],
+        recurringRules: recurringRuleRows ?? [],
       });
       await shareText('harcama-takip', JSON.stringify(snapshot, null, 2), 'json', 'application/json');
     } catch (cause) {
@@ -156,6 +159,7 @@ export default function AyarlarEkrani() {
         await db.delete(installmentPlans);
         await db.delete(transactionSplits);
         await db.delete(transactions);
+        await db.delete(recurringRules);
         await db.delete(categories);
         await db.delete(accounts);
 
@@ -176,6 +180,9 @@ export default function AyarlarEkrani() {
             deletedAt: row.deletedAt ? toDate(row.deletedAt) : null,
           })),
         );
+        if (snapshot.recurringRules.length > 0) await db.insert(recurringRules).values(
+          snapshot.recurringRules.map(recurringRuleInsertFromBackup),
+        );
         if (snapshot.transactions.length > 0) await db.insert(transactions).values(
           snapshot.transactions.map((row) => ({
             id: row.id,
@@ -189,6 +196,7 @@ export default function AyarlarEkrani() {
             debtKind: row.debtKind ?? null,
             installmentPlanId: row.installmentPlanId,
             parentTransactionId: row.parentTransactionId ?? null,
+            recurringRuleId: row.recurringRuleId ?? null,
             currency: row.currency,
             createdAt: toDate(row.createdAt),
             updatedAt: toDate(row.updatedAt),

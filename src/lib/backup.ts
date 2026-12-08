@@ -6,6 +6,7 @@ import type {
   Category,
   InstallmentItemRow,
   InstallmentPlan,
+  RecurringRule,
   Transaction,
 } from '../db/schema';
 
@@ -14,6 +15,7 @@ import { toUserMessage } from './errors';
 type TransactionSplit = typeof import('../db/schema').transactionSplits.$inferSelect;
 type AccountInsert = typeof import('../db/schema').accounts.$inferInsert;
 type InstallmentPlanInsert = typeof import('../db/schema').installmentPlans.$inferInsert;
+type RecurringRuleInsert = typeof import('../db/schema').recurringRules.$inferInsert;
 
 /** Tablo satırındaki Date alanlarını JSON'da ISO metne çevirir. */
 type Serialized<T> = {
@@ -32,6 +34,7 @@ export interface BackupData {
   transactionSplits: readonly TransactionSplit[];
   installmentPlans: readonly InstallmentPlan[];
   installmentItems: readonly InstallmentItemRow[];
+  recurringRules: readonly RecurringRule[];
 }
 
 /** JSON'a hazır yedek; tüm tarih alanları ISO metindir. */
@@ -45,6 +48,7 @@ export interface BackupSnapshot {
   transactionSplits: Serialized<TransactionSplit>[];
   installmentPlans: Serialized<InstallmentPlan>[];
   installmentItems: Serialized<InstallmentItemRow>[];
+  recurringRules: Serialized<RecurringRule>[];
 }
 
 export type SerializedBackup = BackupSnapshot;
@@ -106,6 +110,8 @@ const transactionSchema = z.object({
   installmentPlanId: z.string().nullable(),
   // Eski yedeklerde bu alan yoktur; nakit iadesiz olarak geri yüklenir.
   parentTransactionId: z.string().nullable().default(null),
+  // Eski yedeklerde bu alan yoktur; kuralsız işlem olarak geri yüklenir.
+  recurringRuleId: z.string().nullable().default(null),
   currency: z.string(),
   ...timestamps,
 });
@@ -144,6 +150,26 @@ const itemSchema = z.object({
   ...timestamps,
 });
 
+const recurringRuleSchema = z.object({
+  id,
+  name: z.string(),
+  type: z.enum(['income', 'expense', 'transfer']),
+  accountId: id,
+  toAccountId: z.string().nullable().default(null),
+  categoryId: z.string().nullable().default(null),
+  amountMinor: minor.nullable().default(null),
+  note: z.string().nullable().default(null),
+  frequency: z.enum(['monthly', 'weekly', 'yearly']).nullable().default(null),
+  dayOfMonth: minor.nullable().default(null),
+  weekday: minor.nullable().default(null),
+  monthOfYear: minor.nullable().default(null),
+  nextDueDate: isoDate.nullable().default(null),
+  endDate: isoDate.nullable().default(null),
+  paused: z.boolean().default(false),
+  currency: z.string(),
+  ...timestamps,
+});
+
 const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
   version: z.literal(BACKUP_VERSION),
@@ -154,6 +180,8 @@ const backupSchema = z.object({
   transactionSplits: z.array(splitSchema),
   installmentPlans: z.array(planSchema),
   installmentItems: z.array(itemSchema),
+  // Eski yedeklerde bu alan yoktur; boş liste olarak geri yüklenir.
+  recurringRules: z.array(recurringRuleSchema).default([]),
 });
 
 /** Satırdaki tüm Date değerlerini ISO metne çevirir; diğer alanları olduğu gibi bırakır. */
@@ -177,6 +205,7 @@ export function serializeBackup(data: BackupData, exportedAt: Date = new Date())
     transactionSplits: data.transactionSplits.map(serializeRow),
     installmentPlans: data.installmentPlans.map(serializeRow),
     installmentItems: data.installmentItems.map(serializeRow),
+    recurringRules: data.recurringRules.map(serializeRow),
   };
 }
 
@@ -256,6 +285,33 @@ export function installmentPlanInsertFromBackup(
     interestMinor: row.interestMinor,
     firstStatementDate: backupDate(row.firstStatementDate),
     cancelledAt: row.cancelledAt ? backupDate(row.cancelledAt) : null,
+    currency: row.currency,
+    createdAt: backupDate(row.createdAt),
+    updatedAt: backupDate(row.updatedAt),
+    deletedAt: row.deletedAt ? backupDate(row.deletedAt) : null,
+  };
+}
+
+/** Tekrarlayan kural satırını veritabanına yazılacak değere çevirir. */
+export function recurringRuleInsertFromBackup(
+  row: Serialized<RecurringRule>,
+): RecurringRuleInsert {
+  return {
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    accountId: row.accountId,
+    toAccountId: row.toAccountId ?? null,
+    categoryId: row.categoryId ?? null,
+    amountMinor: row.amountMinor ?? null,
+    note: row.note ?? null,
+    frequency: row.frequency ?? null,
+    dayOfMonth: row.dayOfMonth ?? null,
+    weekday: row.weekday ?? null,
+    monthOfYear: row.monthOfYear ?? null,
+    nextDueDate: row.nextDueDate ? backupDate(row.nextDueDate) : null,
+    endDate: row.endDate ? backupDate(row.endDate) : null,
+    paused: row.paused ?? false,
     currency: row.currency,
     createdAt: backupDate(row.createdAt),
     updatedAt: backupDate(row.updatedAt),
