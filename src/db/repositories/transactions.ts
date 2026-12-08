@@ -63,6 +63,8 @@ export const transactionInputSchema = z
      * oluşturur. Güncellemede undefined = dokunma, null = iadeyi kaldır.
      */
     cashbackMinor: z.number().int().positive().nullable().optional(),
+    /** İşlemi oluşturan tekrarlayan kural (şablondan doldurulan işlemde boş). */
+    recurringRuleId: z.string().min(1).nullable().optional(),
   })
   .superRefine((value, context) => {
     if (value.type === 'transfer') {
@@ -243,6 +245,7 @@ export async function createTransaction(
       date,
       note: values.note ?? null,
       debtKind: values.debtKind ?? null,
+      recurringRuleId: values.recurringRuleId ?? null,
     });
 
     if (values.splits?.length) {

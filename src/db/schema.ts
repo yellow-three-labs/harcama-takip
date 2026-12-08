@@ -52,6 +52,34 @@ export const categories = sqliteTable(
   (table) => [index('categories_kind_idx').on(table.kind, table.deletedAt)],
 );
 
+export const recurringRules = sqliteTable(
+  'recurring_rules',
+  {
+    id: primaryId(),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['income', 'expense', 'transfer'] }).notNull(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    toAccountId: text('to_account_id'),
+    categoryId: text('category_id').references(() => categories.id),
+    /** null = değişken tutar (tutar her dönem kullanıcıdan alınır). */
+    amountMinor: integer('amount_minor'),
+    note: text('note'),
+    /** null = yalnız şablon (zamanlama yok). */
+    frequency: text('frequency', { enum: ['monthly', 'weekly', 'yearly'] }),
+    dayOfMonth: integer('day_of_month'),
+    weekday: integer('weekday'),
+    monthOfYear: integer('month_of_year'),
+    nextDueDate: integer('next_due_date', { mode: 'timestamp' }),
+    endDate: integer('end_date', { mode: 'timestamp' }),
+    paused: integer('paused', { mode: 'boolean' }).notNull().default(false),
+    currency: text('currency').notNull().default('TRY'),
+    ...timestamps,
+  },
+  (table) => [index('recurring_rules_due_idx').on(table.deletedAt, table.nextDueDate)],
+);
+
 export const transactions = sqliteTable(
   'transactions',
   {
@@ -70,6 +98,8 @@ export const transactions = sqliteTable(
     installmentPlanId: text('installment_plan_id'),
     /** Nakit iade (cashback) geliri, iadeyi doğuran gideri işaret eder. */
     parentTransactionId: text('parent_transaction_id'),
+    /** Bu işlem hangi tekrarlayan kuraldan oluştu (şablondan doldurulan işlemde boş). */
+    recurringRuleId: text('recurring_rule_id').references(() => recurringRules.id),
     currency: text('currency').notNull().default('TRY'),
     debtKind: text('debt_kind', {
       enum: ['lend', 'borrow', 'payment_received', 'payment_made'],
@@ -80,6 +110,7 @@ export const transactions = sqliteTable(
     index('transactions_account_date_idx').on(table.accountId, table.date),
     index('transactions_plan_idx').on(table.installmentPlanId),
     index('transactions_parent_idx').on(table.parentTransactionId),
+    index('transactions_recurring_idx').on(table.recurringRuleId),
   ],
 );
 
@@ -142,3 +173,6 @@ export type Transaction = typeof transactions.$inferSelect;
 export type NewTransaction = typeof transactions.$inferInsert;
 export type InstallmentPlan = typeof installmentPlans.$inferSelect;
 export type InstallmentItemRow = typeof installmentItems.$inferSelect;
+
+export type RecurringRule = typeof recurringRules.$inferSelect;
+export type NewRecurringRule = typeof recurringRules.$inferInsert;

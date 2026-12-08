@@ -28,13 +28,24 @@ CREATE TABLE categories (
   icon text, color text, currency text DEFAULT 'TRY' NOT NULL,
   created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer
 );
+CREATE TABLE recurring_rules (
+  id text PRIMARY KEY NOT NULL, name text NOT NULL, type text NOT NULL,
+  account_id text NOT NULL, to_account_id text, category_id text,
+  amount_minor integer, note text,
+  frequency text, day_of_month integer, weekday integer, month_of_year integer,
+  next_due_date integer, end_date integer, paused integer DEFAULT 0 NOT NULL,
+  currency text DEFAULT 'TRY' NOT NULL,
+  created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer,
+  FOREIGN KEY (account_id) REFERENCES accounts(id), FOREIGN KEY (category_id) REFERENCES categories(id)
+);
 CREATE TABLE transactions (
   id text PRIMARY KEY NOT NULL, type text NOT NULL, account_id text NOT NULL, to_account_id text,
   amount_minor integer NOT NULL, category_id text, date integer NOT NULL, note text,
-  installment_plan_id text, parent_transaction_id text,
+  installment_plan_id text, parent_transaction_id text, recurring_rule_id text,
   currency text DEFAULT 'TRY' NOT NULL, debt_kind text,
   created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer,
-  FOREIGN KEY (account_id) REFERENCES accounts(id), FOREIGN KEY (category_id) REFERENCES categories(id)
+  FOREIGN KEY (account_id) REFERENCES accounts(id), FOREIGN KEY (category_id) REFERENCES categories(id),
+  FOREIGN KEY (recurring_rule_id) REFERENCES recurring_rules(id)
 );
 CREATE TABLE transaction_splits (
   id text PRIMARY KEY NOT NULL, transaction_id text NOT NULL, category_id text,
